@@ -38,6 +38,12 @@ Players in survival and adventure play by these rules. Creative and spectator pl
 takes every slowdown and lost heart off within a tick, and a switch back puts them on again. A death in creative or
 spectator takes no heart.
 
+The slowdowns (weight, broken legs, the limp, cold and low sugar) slow walking and running. A sprint-jump gets a fixed
+push from the game, so while a player is slowed the server holds each of their sprint-jumps through the air to 90% of
+their running pace, and hopping comes out about as fast as running (`hardcore.slow.jumps`, on). The hold starts once
+the jump reaches the server, so the jump's first push still gets through. Horses, boats, minecarts, elytra, swimming
+and ladders ignore the slowdowns.
+
 The Curse of the Undead tells a player over the hotbar, as they respawn, how many max hearts the death took. That notice
 is only kept in memory: if the server stops between the death and the respawn (in single-player, leaving to the title
 screen from the death screen), the heart is still lost, but the line never comes.
@@ -66,8 +72,9 @@ on their line is held back too. No vanilla biome does this.
   each loads, and this mod sets them.
 - Tried with a real client on a server with only this mod: `/status` answering a new player, `/yolt-hardcore`
   answering an op and unknown to a player who isn't one, a death taking a heart (also for a player who leaves from the
-  death screen and comes back), a heavy load slowing the client's walk, a blood moon an op starts and its red bar, and
-  the flat rename price on the anvil screen. In single-player: in a new survival world `/status` answers and a death
+  death screen and comes back), a heavy load slowing the client's walk, a slowed client's sprint-jumps held to about
+  its running pace with every jump as high as before, a blood moon an op starts and its red bar, and the flat rename
+  price on the anvil screen. In single-player: in a new survival world `/status` answers and a death
   takes a heart, and a second new world opened after it in the same client starts with no heart lost, keeps its own
   `database/you-only-live-twice-hardcore.db`, and a death there takes a heart too.
 

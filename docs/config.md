@@ -260,6 +260,7 @@ Shared by every slowdown: weight, broken legs, the limp, cold and low sugar. See
 |---|---|---|---|
 | `cap` | `0.5` | The most all the slowdowns together can take, 0 to 1. 0 takes none, so nothing in the hardcore layer slows anyone. Potions come on top. | No |
 | `step` | `0.05` | The total moves in steps this big, rounded to the nearest, so the speed doesn't flicker. Above 0, and at most `cap` unless `cap` is 0. | No |
+| `jumps` | `true` | A slowed player's sprint-jump is held through the air to 90% of their running pace, so hopping doesn't skip the slowdown. Only ever touches a player who is slowed. See [slowdowns](hardcore.md#slowdowns). | No |
 
 ### `hardcore.weight`
 

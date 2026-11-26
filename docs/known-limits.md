@@ -62,8 +62,10 @@
 - **Graves from offline kills** with no body loaded (for example `/yolt kill` while the body's chunk is unloaded) show
   the skin YOLT last knew for the player (their pick, or the skin they last joined with), or the default skin with
   `skins.mode: off`.
-- **Hardcore slowdowns** slow walking and running on the ground only. Sprint-jumping mostly skips them, since a jump
-  gets a fixed push from the game. Swimming, ladders, elytra, horses, boats and minecarts ignore them.
+- **Hardcore slowdowns** slow walking and running on the ground. A slowed sprint-jump is held through the air to about
+  your running pace, but the hold starts once the jump reaches the server, so the jump's first push gets through and
+  more of each jump does on a laggy connection. The client takes the held speed itself, so a modified client can
+  ignore it and hop at full speed. Horses, boats, minecarts, elytra, swimming and ladders ignore the slowdowns.
 - **The elytra speed cap** is about one round trip to the server late, so a rocket still takes a glider past it for
   that long. The client takes the corrected speed itself, so a modified client can ignore it.
 - **Hardcore and modified clients.** Vanilla sends a nearby player's attributes and frozen ticks to clients that can

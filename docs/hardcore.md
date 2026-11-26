@@ -105,9 +105,18 @@ cap.
 - The total moves in steps of `hardcore.slow.step` (0.05, so 5%), rounded to the nearest step, so your speed and view
   don't wobble.
 - Vanilla potions are separate and come on top. Slowness under a 50% slowdown slows you further.
-- It slows walking and running on the ground. It doesn't slow jumping through the air: a sprint-jump gets a fixed push
-  from the game, so sprint-jumping mostly skips the slowdown. Swimming, ladders, elytra, horses, boats and minecarts
-  ignore it too.
+- It slows walking and running on the ground. Swimming, ladders, elytra, horses, boats and minecarts ignore it.
+- Jumping through the air doesn't use your speed: a sprint-jump gets a fixed push from the game. So while you are
+  slowed, the server holds each sprint-jump (`hardcore.slow.jumps`, on by default): from the jump until you land, it
+  sets your speed across the ground back to 90% of your running pace with that slowdown each time you reach it, the
+  way you were going. The jump's own push still carries you for its first tick or two, so hopping comes out about as
+  fast as running. Measured with YOLT Hardcore on its own, on a server on the same machine, on flat ground at 40%
+  slower: running 3.37 m/s, sprint-jumping 3.61 m/s with the hold and 6.59 m/s without it. Jump height, where you are
+  and where you look are never changed, and you still steer in the air: measured the same way, a held hopper turned
+  at least as quickly as one without the hold.
+- The hold starts once your jump reaches the server, so on a server further away more of each jump goes unheld. A
+  jump without sprinting isn't held: it is about as fast as running anyway (3.51 m/s at 40% slower). A glide, water,
+  a ladder, a ride, a hit or a push ends the hold for that jump. With no slowdown on you, nothing is held.
 - `/status` shows the total, capped, as "Total 46% slower · cap 50%". Its hover says that potions are not included.
 
 **Field of view:** a slowed vanilla client narrows its view a little, the same way it widens it when you sprint. That
