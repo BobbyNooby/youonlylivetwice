@@ -14,8 +14,9 @@ It is on as soon as it is installed.
   the fake numbers too, though a client built for it can still work some real numbers out (see
   [What it gives away](#what-it-gives-away)).
 - Only X and Z move. Height stays real.
-- The amount is new at each join, respawn and dimension change, never on a timer. Each stretch starts you in the chunk
-  at 0, 0.
+- The amount is new at each join, respawn and dimension change, never on a timer. Each stretch starts you at a random
+  spot within 100,000 blocks of 0, 0, picked without looking at where you really are, so two players who start at the
+  same spot get different numbers.
 - Every dimension is shifted, each stretch with its own amount. A spot in another dimension than the one you are in,
   such as your last death, is shifted by a separate hidden amount for that dimension, which stays the same until you
   next join.
@@ -57,9 +58,9 @@ at a random spot. On its own the mod has none of these:
 - A compass points at the world spawn, shifted like everything else. A player who knows where the world spawn really
   is can work out their amount from where the compass points.
 - The mod doesn't reduce F3: it shows vanilla's screen, in your shifted numbers.
-- Random spawn: a new player and anyone who respawns with no bed start at the world spawn, so all those stretches get
-  the same amount, give or take a chunk, and players in them can share coordinates. The world spawn is often near real
-  0, 0, so those numbers are close to the real ones, and real when it is in the chunk at 0, 0.
+- Random spawn: a new player and anyone who respawns with no bed start at the world spawn. Each of those stretches
+  still gets an amount of its own, but the world spawn is often near real 0, 0, so a player who starts there can guess
+  their amount from the numbers they are shown, and from it their real numbers until their next stretch.
 
 These limits apply as they do inside YOLT:
 
@@ -70,12 +71,16 @@ These limits apply as they do inside YOLT:
   find its real X and Z.
 - In the End, the main island at real 0, 0 gives the End's amount away. It is new at every trip there, and spots in
   other dimensions are never shown in it.
-- Each stretch puts you in chunk 0, 0 at its start, so a stretch that starts in the real chunk at 0, 0 shows real
-  numbers, for spots in other dimensions too, and anyone who knows where a stretch started knows its amount.
+- A player who knows where they really are when a stretch starts can work out its amount from the numbers they are
+  shown, and so every real number until their next stretch.
+- Two players who meet can compare their numbers and work out how far apart their amounts are, until either of them
+  starts a new stretch. One who knows their own amount then knows the other's.
 - A modified client can carry its own numbers across a death or a relog: your last death spot comes again in the new
   numbers, so it can work out how far they moved. It still learns no real coordinate.
-- Amounts stop at 999,984 blocks. A player about 1,000,000 or more blocks out on an axis starts a stretch far from
-  0, 0, at their real numbers moved 999,984 blocks towards 0.
+- Amounts stop at 999,984 blocks. On an axis where a player is about 900,000 or more blocks out, a start picked more
+  than 999,984 blocks from where they are is cut short at 999,984: the stretch starts at their real number moved
+  999,984 blocks towards 0. About 1,100,000 or more blocks out every stretch starts that way, which shows how far out
+  they are.
 - With `max-world-size` set in `server.properties`, the edge of the world counts as a border wall: only its near part
   shows.
 - Some things go out as an op or a data pack wrote them, with any position in them real, such as a position under an
@@ -89,7 +94,7 @@ These limits apply as they do inside YOLT:
 is `hide.coordinates`, and admin view does what `/yolt-coordinates real` does here.
 
 Tried in a real client: on a server with only this mod the F3 screen shows the shifted numbers, a walk and a block
-broken and placed in creative land on the real spot, a respawn starts a new stretch in chunk 0, 0, and
+broken and placed in creative land on the real spot, a respawn starts a new stretch within 100,000 blocks of 0, 0, and
 `/yolt-coordinates real` gives an op real numbers from their next respawn and, run again, shifted ones from the respawn
 after. A second player who joins nearby, a test player with no client of their own, is seen at their real spot
 shifted by the client's own amount, not theirs, and still is after they move 2 blocks and then 20 more. In a

@@ -8,14 +8,15 @@ The coordinate offset is also a mod of its own, [YOLT Coordinates](../coordinate
 YOLT. YOLT's jar ships it, so YOLT needs nothing extra. On its own it is switched by `enabled` in
 `config/yolt-coordinates.json`, an op gets real coordinates with `/yolt-coordinates real` in place of admin view, and
 there is no north compass, no reduced F3 and no random spawn. Without random spawn, a new player and anyone who
-respawns with no bed start at the world spawn, so all those stretches get about the same amount, as with `randomSpawn`
-off in the [Known limits](#known-limits) below. Its readme says what all that gives away.
+respawns with no bed start at the world spawn, as with `randomSpawn` off in the [Known limits](#known-limits) below.
+Its readme says what all that gives away.
 
 - Every position the server sends a player is shifted by a private amount, and every position that player's game
   sends back is shifted back, so the server itself always works in real coordinates.
 - Only X and Z move. Height stays real.
 - The amount is new at each join, each death respawn and each dimension change, never on a timer. Each stretch starts
-  you within 16 blocks of 0, 0.
+  you at a random spot within 100,000 blocks of 0, 0, picked without looking at where you really are, so two players
+  who start at the same spot (the world spawn, a shared bed) get different numbers.
 - Every dimension is shifted, each stretch with its amount. A spot in another dimension than the one you are in, such
   as your last death or a lodestone compass's target, is shifted by a separate hidden amount for that dimension, which
   stays the same until you next join.
@@ -60,16 +61,20 @@ off in the [Known limits](#known-limits) below. Its readme says what all that gi
   that and find its real X and Z.
 - In the End, the main island at real 0, 0 gives the End's amount away. It is new at every trip there, and spots
   in other dimensions are never shown in it.
-- Each stretch puts you in chunk 0, 0 at its start, so a stretch that starts in the real chunk at 0, 0 shows real
-  numbers, for spots in other dimensions too. With `randomSpawn` off, a player with no bed respawns at the world spawn
-  each time, so those stretches all get the same amount, and anyone who knows where the spawn is knows it.
+- A player who knows where they really are when a stretch starts can work out its amount from the numbers they are
+  shown, and so every real number until their next stretch. With `randomSpawn` off, a player with no bed respawns at
+  the world spawn, which is often near 0, 0, so they can guess their amount there.
+- Two players who meet can compare their numbers and work out how far apart their amounts are, until either of them
+  starts a new stretch. One who knows their own amount then knows the other's.
 - With `hide.compassSpawn` off, a player who knows where the world spawn really is (often near 0, 0) can work out
   their amount from where the compass points.
 - A modified client can carry its own numbers across a death or a relog: your last death spot and the grave
   compass's target come again in the new numbers, so it can work out how far they moved. It still learns no real
   coordinate.
-- Amounts stop at 999,984 blocks. A player about 1,000,000 or more blocks out on an axis (a border has to reach
-  that far) starts a stretch far from 0, 0, at their real numbers moved 999,984 blocks towards 0.
+- Amounts stop at 999,984 blocks. On an axis where a player is about 900,000 or more blocks out (a border has to
+  reach that far), a start picked more than 999,984 blocks from where they are is cut short at 999,984: the stretch
+  starts at their real number moved 999,984 blocks towards 0. About 1,100,000 or more blocks out every stretch starts
+  that way, as before, which shows how far out they are.
 - With `max-world-size` set in `server.properties`, the edge of the world counts as a border wall: only its near
   part shows.
 - When that edge cuts a border into a rectangle and a player is near two opposite walls, their client is sent a
