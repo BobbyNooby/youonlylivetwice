@@ -19,7 +19,8 @@ Its readme says what all that gives away.
   who start at the same spot (the world spawn, a shared bed) get different numbers.
 - Every dimension is shifted, each stretch with its amount. A spot in another dimension than the one you are in, such
   as your last death or a lodestone compass's target, is shifted by a separate hidden amount for that dimension, which
-  stays the same until you next join.
+  stays the same until you next join. A spot inside an item that names no dimension, such as a bee's flower in a bee
+  nest or an explorer map's marker, is shown as an Overworld spot wherever you carry the item.
 - F3 stays reduced (`hide.debugScreen`). A client that ignores that still only shows shifted numbers.
 - Minimap waypoints and Nether portal maths don't carry across a reset, as the numbers change under them.
 - Border walls only show within the server's view distance plus 128 blocks. A wall further off goes out at the edge

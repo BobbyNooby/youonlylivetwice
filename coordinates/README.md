@@ -19,7 +19,8 @@ It is on as soon as it is installed.
   same spot get different numbers.
 - Every dimension is shifted, each stretch with its own amount. A spot in another dimension than the one you are in,
   such as your last death, is shifted by a separate hidden amount for that dimension, which stays the same until you
-  next join.
+  next join. A spot inside an item that names no dimension, such as a bee's flower in a bee nest or an explorer map's
+  marker, is shown as an Overworld spot wherever you carry the item.
 - Everyone is shifted: ops, and players in creative or spectator, too.
 - Minimap waypoints and Nether portal maths don't carry across a new stretch, as the numbers change under them.
 - The seed fingerprint the server sends is swapped for a random one, new for each connection. A client only uses it to
