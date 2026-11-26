@@ -12,10 +12,12 @@ import bobbynooby.dev.graves.GraveStore;
 import bobbynooby.dev.graves.Graves;
 import bobbynooby.dev.lockout.DeathLockout;
 import bobbynooby.dev.lockout.DeathStore;
+import com.mojang.authlib.GameProfile;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -30,7 +32,10 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
@@ -700,6 +705,83 @@ public class GraveCommandGameTests {
         helper.succeed();
     }
 
+    // A grave also holds another player's way back when it has their grave head or a revive paper for them, loose, in a
+    // shulker box or in a bundle. While that player is locked out the purge leaves it, and names it in a sentence of its
+    // own with whose way back it holds. One with the head of a player who isn't locked out goes as any other does.
+    @GameTest
+    public void purgeLeavesGravesHoldingALockedOutPlayersWayBack(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        String name = CommandGameTests.uniqueName("Held");
+        UUID held = UUID.randomUUID();
+        ResolvableProfile locked = ResolvableProfile.createResolved(new GameProfile(held, name));
+        ResolvableProfile free = ResolvableProfile.createResolved(new GameProfile(UUID.randomUUID(), "Freed"));
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(ReviveGameTests.reviveHead(locked, 1))));
+        ItemStack bundle = new ItemStack(Items.BUNDLE);
+        bundle.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(List.of(
+                ItemStackTemplate.fromNonEmptyStack(GraveItems.graveHead(locked)))));
+        Grave withHead = aged(helper, makeGrave(helper, new BlockPos(1, 1, 1), "Ghost", GraveItems.graveHead(locked)), 40);
+        Grave inBundle = aged(helper, makeGrave(helper, new BlockPos(4, 1, 1), "Kai", bundle), 40);
+        Grave inBox = aged(helper, makeGrave(helper, new BlockPos(1, 1, 4), "Wisp", box), 40);
+        Grave other = aged(helper, makeGrave(helper, new BlockPos(4, 1, 4), "Shade", GraveItems.graveHead(free)), 40);
+        List<Grave> graves = List.of(withHead, inBundle, inBox, other);
+        DeathLockout.recordDeath(held, name);
+        try {
+            helper.assertTrue(DeathLockout.refusal(held, name) != null, "the death did not lock " + name + " out");
+            List<String> out = withOnly(helper, graves, () -> {
+                List<String> said = new ArrayList<>(CommandGameTests.run(server, "yolt grave purge 30"));
+                said.addAll(CommandGameTests.run(server, "yolt grave purge 30 confirm"));
+                return said;
+            });
+            String stay = " 3 graves stay because they hold a locked-out player's grave head or revive paper: Ghost (" + name
+                    + "), Kai (" + name + "), Wisp (" + name + ").";
+            helper.assertValueEqual(out, List.of(
+                    "1 grave older than 30 days would be deleted with its items: Shade." + stay
+                            + " Add confirm to the command to do it.",
+                    "Deleted 1 grave older than 30 days with its items: Shade." + stay), "command output");
+            GraveStore store = GraveStore.get(server);
+            for (Grave kept : List.of(withHead, inBundle, inBox)) {
+                helper.assertTrue(store.byId(kept.id()).isPresent(), kept.ownerName() + "'s grave record went");
+            }
+            helper.assertTrue(store.byId(other.id()).isEmpty(), "the grave with a free player's head is still there");
+        } finally {
+            DeathLockout.revive(held, name, "console");
+            graves.forEach(grave -> cleanUp(helper, grave));
+        }
+        helper.succeed();
+    }
+
+    // Whose way back a grave holds is asked of the death log as its owner is, and before them: when the log can't tell,
+    // nothing changes and the log names that player
+    @GameTest
+    public void purgeRefusesWhenItCannotTellWhetherAHeldHeadsPlayerIsLockedOut(GameTestHelper helper) {
+        String name = CommandGameTests.uniqueName("Held");
+        ResolvableProfile profile = ResolvableProfile.createResolved(new GameProfile(UUID.randomUUID(), name));
+        Grave grave = aged(helper, makeGrave(helper, new BlockPos(2, 1, 2), "Ghost", GraveItems.graveHead(profile)), 40);
+        DeathStore real = DeathLockout.swapStoreForTesting(null);
+        List<String> log;
+        List<String> out = new ArrayList<>();
+        List<Integer> results = new ArrayList<>();
+        int writes = GraveStore.get(helper.getLevel().getServer()).writes();
+        try {
+            log = OfflineGameTests.yoltLog(() -> out.addAll(purgeBothWays(helper, grave, results)));
+        } finally {
+            DeathLockout.swapStoreForTesting(real);
+        }
+        try {
+            helper.assertValueEqual(out, List.of(PURGE_REFUSED, PURGE_REFUSED), "command output");
+            helper.assertValueEqual(results, List.of(0, 0), "command results");
+            helper.assertValueEqual(log.stream().filter(line -> line.contains("locked out")).toList(),
+                    List.of("Death store is closed, could not tell whether " + name + " is locked out",
+                            "Death store is closed, could not tell whether " + name + " is locked out"), "the purge's log lines");
+            helper.assertTrue(GraveStore.get(helper.getLevel().getServer()).byId(grave.id()).isPresent(), "the grave record went");
+            helper.assertValueEqual(GraveStore.get(helper.getLevel().getServer()).writes(), writes, "grave file saves");
+        } finally {
+            cleanUp(helper, grave);
+        }
+        helper.succeed();
+    }
+
     // The lockout is on but its death store isn't open, so the purge can't tell whose grave holds a revive token. A login
     // would let the player in then; a purge changes nothing, in either form, says so and logs why.
     @GameTest
@@ -961,11 +1043,13 @@ public class GraveCommandGameTests {
         return makeGrave(helper);
     }
 
-    // The owner's grave near the spot, with their grave head, a diamond and a sword
-    private static Grave makeGrave(GameTestHelper helper, BlockPos near, String owner) {
+    // The owner's grave near the spot, with their grave head, a diamond, a sword and anything else given
+    private static Grave makeGrave(GameTestHelper helper, BlockPos near, String owner, ItemStack... more) {
         ResolvableProfile profile = ResolvableProfile.createUnresolved(owner);
-        List<Grave> made = Graves.create(helper.getLevel(), helper.absolutePos(near), profile, UUID.randomUUID(), owner,
-                List.of(GraveItems.graveHead(profile), new ItemStack(Items.DIAMOND), new ItemStack(Items.IRON_SWORD)));
+        List<ItemStack> items = new ArrayList<>(List.of(GraveItems.graveHead(profile), new ItemStack(Items.DIAMOND),
+                new ItemStack(Items.IRON_SWORD)));
+        items.addAll(List.of(more));
+        List<Grave> made = Graves.create(helper.getLevel(), helper.absolutePos(near), profile, UUID.randomUUID(), owner, items);
         helper.assertValueEqual(made.size(), 1, "graves made");
         return made.get(0);
     }

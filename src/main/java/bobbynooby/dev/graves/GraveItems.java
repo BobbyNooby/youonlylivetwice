@@ -13,7 +13,9 @@ import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.TransmuteRecipe;
@@ -21,6 +23,9 @@ import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import org.jspecify.annotations.Nullable;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -100,6 +105,39 @@ public final class GraveItems {
         }
         UUID id = profile.partialProfile().id();
         return id.equals(Util.NIL_UUID) ? Optional.empty() : Optional.of(id);
+    }
+
+    /**
+     * The player behind each grave head and revive paper among these items, those inside shulker boxes and bundles too,
+     * by id, with the name on it, or the id when it has none. One with no stored id is left out.
+     */
+    public static Map<UUID, String> playersIn(List<ItemStack> items) {
+        Map<UUID, String> players = new LinkedHashMap<>();
+        addPlayers(items, players);
+        return players;
+    }
+
+    private static void addPlayers(List<ItemStack> items, Map<UUID, String> players) {
+        for (ItemStack stack : items) {
+            if (isGraveHead(stack) || isReviveHead(stack)) {
+                ownerId(stack).ifPresent(id -> players.putIfAbsent(id, ownerName(stack, id)));
+            }
+            ItemContainerContents container = stack.get(DataComponents.CONTAINER);
+            if (container != null) {
+                addPlayers(container.nonEmptyItemCopyStream().toList(), players);
+            }
+            BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+            if (bundle != null) {
+                addPlayers(bundle.itemCopies().toList(), players);
+            }
+        }
+    }
+
+    // A head given by id alone has no name to show
+    private static String ownerName(ItemStack stack, UUID owner) {
+        ResolvableProfile profile = stack.get(DataComponents.PROFILE);
+        String name = profile == null ? "" : profile.name().orElse("");
+        return name.isEmpty() ? owner.toString() : name;
     }
 
     /** What a grave's head block carries: the id of the grave it was placed for. */

@@ -2,6 +2,7 @@ package bobbynooby.dev.commands;
 
 import bobbynooby.dev.core.Yolt;
 import bobbynooby.dev.graves.Grave;
+import bobbynooby.dev.graves.GraveItems;
 import bobbynooby.dev.graves.GraveStore;
 import bobbynooby.dev.graves.Graves;
 import bobbynooby.dev.lockout.DeathLockout;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -117,31 +119,47 @@ final class GraveCommands {
 
     /**
      * Deletes every grave older than the days given, items and head too, or with confirmed false only says which would
-     * go. A grave whose owner is locked out stays, and so does one in a dimension that isn't loaded, and the reply names
-     * both. When the death log can't tell who is locked out, nothing changes. The grave file is saved once, at the end.
+     * go. A grave whose owner is locked out stays, so does one holding a locked-out player's grave head or revive paper,
+     * and so does one in a dimension that isn't loaded, and the reply names each. When the death log can't tell whether
+     * any of those players is locked out, nothing changes. The grave file is saved once, at the end.
      */
     private static int gravePurge(CommandSourceStack source, int days, boolean confirmed) {
         MinecraftServer server = source.getServer();
         long cutoff = System.currentTimeMillis() - days * DAY;
         List<Grave> going = new ArrayList<>();
         List<Grave> lockedOut = new ArrayList<>();
+        // Each grave that holds another locked-out player's way back, with whose
+        Map<Grave, List<String>> holding = new LinkedHashMap<>();
         List<Grave> notLoaded = new ArrayList<>();
-        // Asked once per owner, since each ask reads the death log
+        // Asked once per player, since each ask reads the death log
         Map<UUID, DeathLockout.LockoutStatus> statuses = new HashMap<>();
         // Every grave is sorted before any goes, so a purge that has to stop part way has changed nothing
         for (Grave grave : GraveStore.get(server).all()) {
             if (grave.createdAt() >= cutoff) {
                 continue;
             }
-            // The head in it is what a revive paper is crafted from, so a guess could delete someone's way back
+            // A grave head, the owner's own or a looted one, is what a revive paper is crafted from, so a guess could
+            // delete someone's way back. The players whose heads and papers it holds are asked first, then its owner.
+            List<String> heldOut = new ArrayList<>();
+            for (Map.Entry<UUID, String> player : GraveItems.playersIn(grave.items()).entrySet()) {
+                DeathLockout.LockoutStatus status = statuses.computeIfAbsent(player.getKey(),
+                        id -> DeathLockout.lockoutStatus(id, player.getValue()));
+                if (status == DeathLockout.LockoutStatus.UNKNOWN) {
+                    return refuseUnknown(source);
+                }
+                if (status == DeathLockout.LockoutStatus.LOCKED_OUT && !player.getKey().equals(grave.owner())) {
+                    heldOut.add(player.getValue());
+                }
+            }
             switch (statuses.computeIfAbsent(grave.owner(), owner -> DeathLockout.lockoutStatus(owner, grave.ownerName()))) {
                 case UNKNOWN -> {
-                    return YoltCommands.fail(source,
-                            "Could not purge graves: the death log can't be read to tell who is locked out; see the server log.");
+                    return refuseUnknown(source);
                 }
                 case LOCKED_OUT -> lockedOut.add(grave);
                 case NOT_LOCKED_OUT -> {
-                    if (server.getLevel(grave.dimension()) == null) {
+                    if (!heldOut.isEmpty()) {
+                        holding.put(grave, heldOut);
+                    } else if (server.getLevel(grave.dimension()) == null) {
                         notLoaded.add(grave);
                     } else {
                         going.add(grave);
@@ -162,12 +180,18 @@ final class GraveCommands {
                 saveAfterPurge(server);
             }
         }
-        YoltCommands.reply(source, purgeReply(days, confirmed, going, lockedOut, notLoaded));
+        YoltCommands.reply(source, purgeReply(days, confirmed, going, lockedOut, holding, notLoaded));
         // Nothing to purge is still an answer, so the command succeeded
         return Math.max(1, going.size());
     }
 
-    private static String purgeReply(int days, boolean confirmed, List<Grave> going, List<Grave> lockedOut, List<Grave> notLoaded) {
+    private static int refuseUnknown(CommandSourceStack source) {
+        return YoltCommands.fail(source,
+                "Could not purge graves: the death log can't be read to tell who is locked out; see the server log.");
+    }
+
+    private static String purgeReply(int days, boolean confirmed, List<Grave> going, List<Grave> lockedOut,
+                                     Map<Grave, List<String>> holding, List<Grave> notLoaded) {
         String older = " older than " + count(days, "day");
         StringBuilder reply = new StringBuilder();
         if (going.isEmpty()) {
@@ -181,6 +205,14 @@ final class GraveCommands {
         if (!lockedOut.isEmpty()) {
             reply.append(" ").append(count(lockedOut.size(), "grave")).append(lockedOut.size() == 1 ? " stays" : " stay")
                     .append(" because the owner is locked out: ").append(names(lockedOut, Grave::ownerName)).append(".");
+        }
+        if (!holding.isEmpty()) {
+            reply.append(" ").append(count(holding.size(), "grave"))
+                    .append(holding.size() == 1 ? " stays because it holds" : " stay because they hold")
+                    .append(" a locked-out player's grave head or revive paper: ")
+                    .append(names(List.copyOf(holding.keySet()),
+                            grave -> grave.ownerName() + " (" + String.join(", ", holding.get(grave)) + ")"))
+                    .append(".");
         }
         if (!notLoaded.isEmpty()) {
             reply.append(" ").append(count(notLoaded.size(), "grave")).append(notLoaded.size() == 1 ? " is" : " are")
