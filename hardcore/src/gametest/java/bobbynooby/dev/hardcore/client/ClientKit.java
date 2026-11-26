@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.config.Property;
@@ -243,6 +244,33 @@ final class ClientKit {
             task.run();
         } finally {
             config.removeAppender(appender.getName());
+            appender.stop();
+        }
+        return List.copyOf(lines);
+    }
+
+    /**
+     * What the server's packet handler logs while the task runs: a move it calls too quick or wrong, a disconnect, and
+     * any warning. The client's own lines, which share the log, are left out.
+     */
+    static List<String> serverMoves(Runnable task) {
+        LoggerConfig root = ((LoggerContext) LogManager.getContext(false)).getConfiguration().getRootLogger();
+        List<String> lines = new CopyOnWriteArrayList<>();
+        AbstractAppender appender = new AbstractAppender("yolt-hardcore-server-moves", null, null, false,
+                Property.EMPTY_ARRAY) {
+            @Override
+            public void append(LogEvent event) {
+                if (event.getLoggerName().startsWith("net.minecraft.server.network")) {
+                    lines.add(event.getLevel() + " " + event.getMessage().getFormattedMessage());
+                }
+            }
+        };
+        appender.start();
+        root.addAppender(appender, null, null);
+        try {
+            task.run();
+        } finally {
+            root.removeAppender(appender.getName());
             appender.stop();
         }
         return List.copyOf(lines);
