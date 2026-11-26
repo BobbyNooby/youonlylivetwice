@@ -170,8 +170,8 @@ public class LockoutClientTest implements FabricClientGameTest {
         }
     }
 
-    // The reason as the disconnect screen shows it, under the screen's title
-    private static String shownReason(Minecraft mc) {
+    // The reason as the disconnect screen shows it, under the screen's title. PairBodyClientTest reads it too.
+    static String shownReason(Minecraft mc) {
         if (!(mc.gui.screen() instanceof DisconnectedScreen screen)) {
             throw new AssertionError("the client is on " + screenName(mc) + ", not the disconnect screen");
         }
