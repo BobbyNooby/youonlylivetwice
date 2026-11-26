@@ -104,10 +104,11 @@ public class HardcoreAloneGameTests {
                 c.mending.durabilityPerXp = 0.7;
                 c.elytra.enabled = true;
                 c.elytra.glideGravityMultiplier = 0.5;
+                c.elytra.speedCap = 25.0;
             }));
             helper.assertValueEqual(YoltAnvils.settings().enchantCost(), 9, "the anvil's enchant price after a change");
             helper.assertValueEqual(YoltMending.settings().durabilityPerXp(), 0.7, "the Mending rate after a change");
-            helper.assertValueEqual(YoltElytra.settings(), new ElytraSettings(true, 0.5, 20.0, 20.0), "the elytra settings after a change");
+            helper.assertValueEqual(YoltElytra.settings(), new ElytraSettings(true, 0.5, 20.0, 25.0), "the elytra settings after a change");
 
             survival = TestPlayers.join(helper, "TinySurvival", GameType.SURVIVAL, new BlockPos(1, 1, 1));
             creative = TestPlayers.join(helper, "TinyCreative", GameType.CREATIVE, new BlockPos(1, 1, 1));

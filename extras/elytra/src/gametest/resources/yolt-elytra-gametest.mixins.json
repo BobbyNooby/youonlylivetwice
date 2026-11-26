@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "bobbynooby.dev.elytra.gametest.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "TeleportCountAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

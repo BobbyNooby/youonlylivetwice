@@ -12,5 +12,8 @@
             "bobbynooby.dev.elytra.client.GlideAloneClientTest",
             "bobbynooby.dev.elytra.client.SingleplayerAloneClientTest"
         ]
-    }
+    },
+    "mixins": [
+        "yolt-elytra-gametest.mixins.json"
+    ]
 }

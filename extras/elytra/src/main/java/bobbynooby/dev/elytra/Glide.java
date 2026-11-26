@@ -1,23 +1,24 @@
 package bobbynooby.dev.elytra;
 
 import bobbynooby.dev.elytra.mixin.FireworkRocketInvoker;
+import bobbynooby.dev.elytra.mixin.TeleportWaitAccessor;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The elytra nerf: lighter gravity while gliding, which makes the glide slower and floatier over the same distance, and
- * a horizontal speed past which a rocket boosting the glider is ended early. The server learns that speed a moment after
- * the client flies it, so a rocket can still take a glider well past it. The client flies with the synced gravity
- * itself, and a rocket that ends early just looks like a shorter one, so the server never fights the client's own speed.
- * A player {@link YoltElytra#exempt} keeps vanilla's elytra.
+ * The elytra nerf: lighter gravity while gliding, which makes the glide slower and floatier over the same distance, a
+ * horizontal speed past which a rocket boosting the glider is ended early, and a horizontal speed cap. The client flies
+ * with the synced gravity itself, and a rocket that ends early just looks like a shorter one. The server learns the
+ * glider's speed a moment after the client flies it, so past the cap it sets the client's speed across the ground back
+ * to the cap, a round trip late; see {@link SpeedCap}. A player {@link YoltElytra#exempt} keeps vanilla's elytra.
  */
 final class Glide {
-    private static final double TICKS_PER_SECOND = 20.0;
     // An attached rocket sits on the player at its own tick, and the player may have moved since
     private static final double ROCKET_REACH = 8.0;
     private static final double SAME = 1e-9;
@@ -42,7 +43,8 @@ final class Glide {
 
     /**
      * One player, one tick: the gravity modifier comes off when the mod is off, the player is left out or isn't gliding,
-     * and otherwise is set, and a rocket boosting a glider past the cut-off is ended early.
+     * and otherwise is set, a rocket boosting a glider past the cut-off or the cap is ended early, and a glider past the
+     * cap is held to it.
      */
     static void tick(ServerPlayer player) {
         ElytraSettings settings = YoltElytra.settings();
@@ -51,8 +53,16 @@ final class Glide {
             return;
         }
         applyGravity(player, settings.glideGravityMultiplier() - 1.0);
-        if (pastCutoff(player)) {
+        Vec3 movement = player.getKnownMovement();
+        boolean pastCap = SpeedCap.past(movement, settings.speedCap());
+        if (pastCap || pastCutoff(player)) {
             endRockets(player);
+        }
+        // The moves the server has are a tick or more old, so this goes out each tick until one made after the first
+        // correction comes in. Each sets the same speed, so they don't add up. A teleport waiting for its accept has
+        // set the client's speed itself, which a correction from before it would undo.
+        if (pastCap && ((TeleportWaitAccessor) player.connection).yoltElytraAwaitingPositionFromClient() == null) {
+            player.connection.send(SpeedCap.correction(SpeedCap.atCap(movement, settings.speedCap())));
         }
     }
 
@@ -69,7 +79,7 @@ final class Glide {
     // Horizontal metres per second. A player moves itself, so the server's own delta movement isn't their speed; the
     // move packet handler keeps what the client last moved in one tick instead.
     private static double speed(ServerPlayer player) {
-        return player.getKnownMovement().horizontalDistance() * TICKS_PER_SECOND;
+        return SpeedCap.metresPerSecond(player.getKnownMovement());
     }
 
     private static void applyGravity(ServerPlayer player, double amount) {

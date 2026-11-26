@@ -1,15 +1,23 @@
 package bobbynooby.dev.gametest;
 
 import bobbynooby.dev.config.Settings;
+import bobbynooby.dev.coords.CoordinateOffsets;
+import bobbynooby.dev.coords.Offset;
 import bobbynooby.dev.elytra.YoltElytra;
 import bobbynooby.dev.elytra.mixin.FireworkRocketInvoker;
+import bobbynooby.dev.elytra.mixin.TeleportWaitAccessor;
+import bobbynooby.dev.gametest.mixin.TeleportCountAccessor;
 import bobbynooby.dev.hardcore.HardcoreConfig;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
@@ -17,16 +25,24 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.LoggerConfig;
+import org.apache.logging.log4j.core.config.Property;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 // The elytra nerf stays on through each test's environment, which puts it back when the batch ends. Test players are
 // never ticked, so a glide is the flag the server sets when one starts, and their speed is the movement the server
 // keeps from the client's move packets, set the way the packet handler sets it.
 public class HardcoreElytraGameTests {
     private static final String ELYTRA = "you-only-live-twice-gametest:hardcore_elytra";
-    // Another number for the cut-off, so a batch of its own
+    // The cut-off and the speed cap at 0, so a batch of its own
     private static final String ELYTRA_CUTOFF_ZERO = "you-only-live-twice-gametest:hardcore_elytra_cutoff_zero";
     // The nerf on, in a batch of its own, since its test turns it off mid-glide
     private static final String ELYTRA_SWITCH = "you-only-live-twice-gametest:hardcore_elytra_switch";
@@ -133,9 +149,10 @@ public class HardcoreElytraGameTests {
         helper.succeed();
     }
 
+    // With the cap at 0 too, nothing ends the rocket and nothing holds the glider back
     @GameTest(environment = ELYTRA_CUTOFF_ZERO, maxTicks = 20)
     public void elytraCutoffZeroIsOff(GameTestHelper helper) {
-        ServerPlayer fast = glider(helper, "CutoffOff", GameType.SURVIVAL, FAST);
+        ServerPlayer fast = settledGlider(helper, "CutoffOff", FAST);
         List<FireworkRocketEntity> fired = new ArrayList<>();
         Runnable cleanUp = BodyTestKit.once(() -> {
             fired.forEach(FireworkRocketEntity::discard);
@@ -144,6 +161,7 @@ public class HardcoreElytraGameTests {
         boolean waiting = false;
         try {
             helper.assertFalse(YoltElytra.pastCutoff(fast), "past a cut-off of 0");
+            int mark = OffsetTestKit.mark(fast);
             ItemStack rockets = useRocket(helper, fast);
             helper.assertValueEqual(rockets.getCount(), 4, "rockets left after one was fired");
             fired.addAll(rockets(helper, fast));
@@ -151,6 +169,107 @@ public class HardcoreElytraGameTests {
             helper.runAfterDelay(2, () -> {
                 try {
                     helper.assertTrue(fired.stream().noneMatch(FireworkRocketEntity::isRemoved), "the rocket ended with the cut-off at 0");
+                    helper.assertTrue(corrections(fast, mark).isEmpty(), "a correction with the speed cap at 0");
+                } finally {
+                    cleanUp.run();
+                }
+                helper.succeed();
+            });
+            waiting = true;
+        } finally {
+            if (!waiting) {
+                cleanUp.run();
+            }
+        }
+    }
+
+    // The hosted cap is hardcore.elytra.speedCap, 20 m/s by default. Test players never send a move, so the server's
+    // last one says 30 m/s every tick and a correction goes out every tick: each moves the player nowhere and sets
+    // their speed across the ground to 20 m/s the way they were going, and the server's own place for them stays.
+    @GameTest(environment = ELYTRA, maxTicks = 20)
+    public void elytra2AGliderPastTheCapIsHeldToIt(GameTestHelper helper) {
+        ServerPlayer fast = settledGlider(helper, "CapFast", FAST);
+        Runnable cleanUp = BodyTestKit.once(() -> leave(fast));
+        boolean waiting = false;
+        try {
+            Vec3 at = fast.position();
+            int teleports = teleportCount(fast);
+            int mark = OffsetTestKit.mark(fast);
+            helper.runAfterDelay(2, () -> {
+                try {
+                    List<ClientboundPlayerPositionPacket> sent = corrections(fast, mark);
+                    helper.assertFalse(sent.isEmpty(), "no correction at 30 m/s");
+                    for (ClientboundPlayerPositionPacket correction : sent) {
+                        helper.assertValueEqual(correction.change().position(), Vec3.ZERO, "a correction's step");
+                        Vec3 velocity = correction.change().deltaMovement();
+                        helper.assertTrue(velocity.distanceTo(new Vec3(1.0, 0.0, 0.0)) < CLOSE,
+                                "a correction sets " + velocity + ", not 20 m/s east");
+                    }
+                    helper.assertValueEqual(fast.position(), at, "the glider's place on the server");
+                    helper.assertValueEqual(teleportCount(fast), teleports, "the server's teleport count");
+                    helper.assertTrue(waitingAt(fast) == null, "the server waits for a teleport");
+                } finally {
+                    cleanUp.run();
+                }
+                helper.succeed();
+            });
+            waiting = true;
+        } finally {
+            if (!waiting) {
+                cleanUp.run();
+            }
+        }
+    }
+
+    // Inside YOLT each position packet goes through the coordinate offset. A correction moves the client nowhere, so it
+    // goes out as it is: the place the client is shown stays where it was. The client's accept of it, in the numbers it
+    // is shown, is dropped as on a server with no offset, with the player's real place, their offset and the frame the
+    // next move is read in all as they were.
+    @GameTest(environment = ELYTRA, maxTicks = 20)
+    public void elytra2ACorrectionMovesNoOneInAnyFrame(GameTestHelper helper) {
+        ServerPlayer fast = OffsetTestKit.join(helper, "CapShifted", GameType.SURVIVAL);
+        Runnable cleanUp = BodyTestKit.once(() -> leave(fast));
+        boolean waiting = false;
+        try {
+            OffsetTestKit.settle(helper, fast);
+            Offset offset = CoordinateOffsets.offset(fast);
+            helper.assertFalse(offset.isZero(), "the player has no offset");
+            Vec3 shown = OffsetTestKit.last(helper, fast, 0, ClientboundPlayerPositionPacket.class).change().position();
+            Vec3 real = fast.position();
+            helper.assertValueEqual(new Vec3(shown.x - offset.x(), shown.y, shown.z - offset.z()), real,
+                    "the real place behind the shown one");
+            fly(fast, FAST);
+            int teleports = teleportCount(fast);
+            int mark = OffsetTestKit.mark(fast);
+            helper.runAfterDelay(2, () -> {
+                try {
+                    List<ClientboundPlayerPositionPacket> sent = corrections(fast, mark);
+                    helper.assertFalse(sent.isEmpty(), "no correction at 30 m/s with an offset");
+                    ClientboundPlayerPositionPacket correction = sent.getFirst();
+                    // Taken as the client takes a position packet, gliding east and sinking at 6 m/s
+                    PositionMoveRotation client = new PositionMoveRotation(shown, new Vec3(FAST, -0.3, 0.0), 180.0F, 10.0F);
+                    PositionMoveRotation after = PositionMoveRotation.calculateAbsolute(client, correction.change(),
+                            correction.relatives());
+                    helper.assertValueEqual(after.position(), shown, "the place the client is shown after a correction");
+                    helper.assertValueEqual(after.yRot(), 180.0F, "the way the client faces after a correction");
+                    helper.assertValueEqual(after.xRot(), 10.0F, "the client's tilt after a correction");
+                    helper.assertTrue(after.deltaMovement().distanceTo(new Vec3(1.0, -0.3, 0.0)) < CLOSE,
+                            "the client's velocity after a correction is " + after.deltaMovement());
+
+                    List<String> warned = warnings(() -> TestPlayers.receive(fast,
+                            new ServerboundAcceptTeleportationPacket(correction.id(), shown.x, shown.y, shown.z, 180.0F, 10.0F)));
+                    helper.assertTrue(warned.isEmpty(), "the accept of a correction logged " + warned);
+                    helper.assertTrue(fast.level().getServer().getPlayerList().getPlayer(fast.getUUID()) == fast,
+                            "the accept of a correction disconnected the player");
+                    helper.assertValueEqual(fast.position(), real, "the player's real place after the accept");
+                    helper.assertValueEqual(CoordinateOffsets.offset(fast), offset, "the offset after the accept");
+                    helper.assertValueEqual(teleportCount(fast), teleports, "the server's teleport count");
+                    helper.assertTrue(waitingAt(fast) == null, "the server waits for a teleport after the accept");
+                    ServerboundMovePlayerPacket move = (ServerboundMovePlayerPacket) CoordinateOffsets.incoming(
+                            OffsetTestKit.connection(fast), new ServerboundMovePlayerPacket.Pos(shown.x + 1.0, shown.y,
+                                    shown.z, false, false));
+                    helper.assertValueEqual(move.getX(0.0), real.x + 1.0, "the real x of a move after the accept");
+                    helper.assertValueEqual(move.getZ(0.0), real.z, "the real z of a move after the accept");
                 } finally {
                     cleanUp.run();
                 }
@@ -330,6 +449,59 @@ public class HardcoreElytraGameTests {
         helper.assertTrue(Math.abs(modifier.amount() - expected) < CLOSE, "gravity modifier " + modifier.amount() + " " + when
                 + ", not " + expected);
         helper.assertValueEqual(modifier.operation(), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL, "the gravity modifier's operation " + when);
+    }
+
+    // A glider whose client has accepted the join's teleport, as a real client does at once, so no teleport waits and
+    // the speed cap corrects them
+    private static ServerPlayer settledGlider(GameTestHelper helper, String name, double blocksPerTick) {
+        ServerPlayer player = join(helper, name, GameType.SURVIVAL);
+        OffsetTestKit.settle(helper, player);
+        fly(player, blocksPerTick);
+        return player;
+    }
+
+    // Wearing an elytra and gliding east at this many blocks per tick
+    private static void fly(ServerPlayer player, double blocksPerTick) {
+        player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
+        player.startFallFlying();
+        player.setKnownMovement(new Vec3(blocksPerTick, 0.0, 0.0));
+    }
+
+    // The speed cap's corrections sent from packet "from" on, told apart from teleports by their id
+    private static List<ClientboundPlayerPositionPacket> corrections(ServerPlayer player, int from) {
+        return OffsetTestKit.sent(player, from, ClientboundPlayerPositionPacket.class).stream()
+                .filter(packet -> packet.id() == Integer.MAX_VALUE).toList();
+    }
+
+    private static Vec3 waitingAt(ServerPlayer player) {
+        return ((TeleportWaitAccessor) player.connection).yoltElytraAwaitingPositionFromClient();
+    }
+
+    private static int teleportCount(ServerPlayer player) {
+        return ((TeleportCountAccessor) player.connection).yoltTestAwaitingTeleport();
+    }
+
+    // Each warning or error any logger logs while the task runs
+    private static List<String> warnings(Runnable task) {
+        LoggerConfig root = ((LoggerContext) LogManager.getContext(false)).getConfiguration().getRootLogger();
+        List<String> lines = new CopyOnWriteArrayList<>();
+        AbstractAppender appender = new AbstractAppender("yolt-elytra-warnings", null, null, false, Property.EMPTY_ARRAY) {
+            @Override
+            public void append(LogEvent event) {
+                if (event.getLevel().isMoreSpecificThan(Level.WARN)) {
+                    lines.add(event.getLoggerName() + ": " + event.getMessage().getFormattedMessage());
+                }
+            }
+        };
+        appender.start();
+        root.addAppender(appender, null, null);
+        try {
+            task.run();
+        } finally {
+            root.removeAppender(appender.getName());
+            appender.stop();
+        }
+        return List.copyOf(lines);
     }
 
     private static void leave(ServerPlayer... players) {

@@ -71,6 +71,9 @@ final class ClientKit {
     // The shipped glide gravity with no rocket cut-off and no speed cap, for the vanilla rocket the others are measured
     // against
     private static final ElytraSettings NO_CUTOFF = new ElytraSettings(true, MULTIPLIER, 0.0, 0.0);
+    // The cut-off as shipped with the speed cap off, which would otherwise hold the client to the cut-off's speed and
+    // end the rocket itself
+    private static final ElytraSettings CUTOFF_ONLY = new ElytraSettings(true, MULTIPLIER, CUTOFF, 0.0);
     // A plain rocket lasts at least 20 ticks on the server, 10 for each of its 1 + 1 flight steps, before it explodes. The
     // client has it from the tick after it is fired to the tick after it ends, which can put it a tick either way.
     private static final int ROCKET_LEAST_LIFE = 20;
@@ -152,13 +155,13 @@ final class ClientKit {
     }
 
     /**
-     * Rockets in level glides from 40 blocks up. First the vanilla rocket, with the cut-off off: fired from a slow glide
-     * it pushes the client for a plain rocket's life, past the cut-off's speed. With the cut-off as shipped swapped back
-     * in and the client past it, the next rocket isn't fired: none is used up, no rocket reaches the client, and the
-     * client, whose own copy of a rocket is what pushes it, goes no faster. Then, in a new slow glide with the cut-off as
-     * shipped, a rocket is fired and used up and the server ends it within ROCKET_ENDS_WITHIN ticks. How fast the client
-     * got by then is logged but not checked: the rule promises the rocket ends, and a mod that held the speed down would
-     * keep to it too.
+     * Rockets in level glides from 40 blocks up, with the speed cap off. First the vanilla rocket, with the cut-off off
+     * too: fired from a slow glide it pushes the client for a plain rocket's life, past the cut-off's speed. With the
+     * cut-off as shipped swapped in and the client past it, the next rocket isn't fired: none is used up, no rocket
+     * reaches the client, and the client, whose own copy of a rocket is what pushes it, goes no faster. Then, in a new
+     * slow glide with the cut-off as shipped, a rocket is fired and used up and the server ends it within
+     * ROCKET_ENDS_WITHIN ticks. How fast the client got by then is logged but not checked: the rule promises the rocket
+     * ends, and the speed cap is checked on its own.
      */
     static void checkRockets(ClientGameTestContext ctx, TestServerContext server, TestServerConnection connection,
                              Vec3 home, String shot) {
@@ -179,21 +182,22 @@ final class ClientKit {
             check(vanilla.top() > CUTOFF, () -> "with no cut-off the rocket took the client to " + vanilla.top()
                     + " m/s, not past the cut-off's " + CUTOFF + ": " + vanilla.samples());
             waitForRockets(ctx, ROCKETS - 1, "after the rocket with no cut-off");
+
+            server.runOnServer(s -> ClientBridge.use(CUTOFF_ONLY));
+            checkRefused(ctx, server, connection);
+
+            // A new glide, slow again, so the rocket below starts under the cut-off as the vanilla one did
+            land(ctx, server, connection, home);
+            startGlide(ctx, server, connection, home, HIGH, LEVEL);
+            waitOnClient(ctx, LONG_TIMEOUT, mc -> gravityIs(mc, true), mc -> gravity(mc) + " while it glides");
+            Push cut = fireFromSlowGlide(ctx, server, connection, "with the cut-off as shipped");
+            check(cut.life() <= ROCKET_ENDS_WITHIN, () -> "with the cut-off as shipped the rocket pushed the client for "
+                    + cut.life() + " ticks, not " + ROCKET_ENDS_WITHIN + " or fewer: " + cut.samples());
+            waitForRockets(ctx, ROCKETS - 2, "after the rocket with the cut-off as shipped");
+            thirdPersonShot(ctx, shot);
         } finally {
             server.runOnServer(s -> shipped.run());
         }
-
-        checkRefused(ctx, server, connection);
-
-        // A new glide, slow again, so the rocket below starts under the cut-off as the vanilla one did
-        land(ctx, server, connection, home);
-        startGlide(ctx, server, connection, home, HIGH, LEVEL);
-        waitOnClient(ctx, LONG_TIMEOUT, mc -> gravityIs(mc, true), mc -> gravity(mc) + " while it glides");
-        Push cut = fireFromSlowGlide(ctx, server, connection, "with the cut-off as shipped");
-        check(cut.life() <= ROCKET_ENDS_WITHIN, () -> "with the cut-off as shipped the rocket pushed the client for "
-                + cut.life() + " ticks, not " + ROCKET_ENDS_WITHIN + " or fewer: " + cut.samples());
-        waitForRockets(ctx, ROCKETS - 2, "after the rocket with the cut-off as shipped");
-        thirdPersonShot(ctx, shot);
     }
 
     // How long a rocket was on the client, from the tick it arrived to the tick it was gone, the fastest the client went
