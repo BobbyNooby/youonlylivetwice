@@ -69,6 +69,8 @@ steps=$dir/steps
 need_mb=5000
 # A whole pair run, both Gradle runs included, takes a few minutes; this only catches a hang
 limit_s=1800
+# The leader's build and its game's start take a minute or two; this only catches one that hangs before its first test
+start_limit_s=600
 # Once one side has failed, how long the other gets to notice and end by itself
 grace_s=30
 started=()
@@ -149,11 +151,17 @@ echo "Starting the leader: its log is $dir/leader-gradle.log"
 run_side Leader leader
 leader=$!
 # The leader's client writes this from its first pair test, once the build is done and the game is up
+start_by=$((SECONDS + start_limit_s))
 until [ -e "$steps/leader.started" ]; do
   if ! kill -0 "$leader" 2>/dev/null; then
     code=0
     wait "$leader" || code=$?
     echo "The leader's run ended (exit $code) before its client started: see $dir/leader-gradle.log" >&2
+    exit 1
+  fi
+  if [ $SECONDS -ge $start_by ]; then
+    echo "The leader's client didn't start its first pair test within $start_limit_s s, so the run is stopped:" \
+      "see $dir/leader-gradle.log" >&2
     exit 1
   fi
   sleep 1
