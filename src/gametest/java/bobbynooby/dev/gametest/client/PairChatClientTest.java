@@ -77,6 +77,7 @@ public class PairChatClientTest implements FabricClientGameTest {
                         + (mc.level.getEntity(speaker) == null ? "has no A in its world" : "has A "
                         + mc.level.getEntity(speaker).distanceTo(mc.player) + " blocks off"));
         Pair.waitForChunks(ctx);
+        Pair.waitUntilSettled(ctx, speaker);
         // The server turned B to face A
         ClientTests.assertInView(ctx, speaker, "speaker");
         int mark = ChatStoryClientTest.chatLogEnd(ctx);

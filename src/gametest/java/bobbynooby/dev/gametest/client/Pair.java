@@ -40,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -66,6 +67,7 @@ public final class Pair {
     // How many columns on from the asked-for one a placement looks for ground
     private static final int PLACE_TRIES = 8;
     private static final int GRAVE_SEARCH = 3;
+    private static final int SETTLE_TICKS = 10;
 
     // Set by the pair tasks in build.gradle; with no role this JVM is a single-client run
     private static final String ROLE = System.getProperty("yolt.pair.role");
@@ -265,6 +267,12 @@ public final class Pair {
      */
     static void serve(ClientGameTestContext ctx, String scenario,
                       BiConsumer<TestDedicatedServerContext, TestDedicatedServerConnection> body) {
+        serve(ctx, scenario, server -> {}, body);
+    }
+
+    // beforeJoin runs once the server is up and before either client joins, for settings that count at a join
+    static void serve(ClientGameTestContext ctx, String scenario, Consumer<TestDedicatedServerContext> beforeJoin,
+                      BiConsumer<TestDedicatedServerContext, TestDedicatedServerConnection> body) {
         Properties properties = new Properties();
         // Only this machine can reach it
         properties.setProperty("server-ip", "127.0.0.1");
@@ -277,6 +285,7 @@ public final class Pair {
             // Fabric lets only its own client past the whitelist
             server.runOnServer(s -> s.getPlayerList().getWhiteList()
                     .add(new UserWhiteListEntry(new NameAndId(id(followerName()), followerName()))));
+            beforeJoin.accept(server);
             boolean done = false;
             try {
                 // Not closed by a try: a scenario can leave and come back another way, and closing a connection the
@@ -431,6 +440,16 @@ public final class Pair {
                     (float) -Math.toDegrees(Math.atan2(to.y, flat))};
         });
         ctx.getInput().lookAt(angles[0], angles[1]);
+    }
+
+    /**
+     * Waits until this client has had the entity for a few ticks of its own. A player that has only just come into view
+     * can be missing from the next frame, which a screenshot would show.
+     */
+    static void waitUntilSettled(ClientGameTestContext ctx, UUID entity) {
+        waitFor(ctx, WAIT, mc -> mc.level.getEntity(entity) != null && mc.level.getEntity(entity).tickCount >= SETTLE_TICKS,
+                mc -> mc.level.getEntity(entity) == null ? "the client has no entity " + entity
+                        : "the client's entity " + entity + " is still new: " + mc.level.getEntity(entity).tickCount + " ticks");
     }
 
     /** A grave head on this client in the few blocks around where someone died: a grave goes on the spot or close by. */
