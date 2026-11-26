@@ -44,7 +44,6 @@ import org.apache.logging.log4j.core.LogEvent;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -536,8 +535,9 @@ public class GraveCommandGameTests {
         helper.succeed();
     }
 
-    // A command block is an admin's too: it runs the list, its success count is the number of graves, and its last
-    // output line is one of them
+    // A command block is an admin's too: it runs the list, which counts as one success, and its last output line is the
+    // grave. A command block counts each successful run once, whatever the command returns, so only this grave is in the
+    // store while it runs: another test's graves would change the lines, not the count.
     @GameTest
     public void commandBlockCanListGraves(GameTestHelper helper) {
         Grave grave = makeGrave(helper);
@@ -547,11 +547,11 @@ public class GraveCommandGameTests {
             CommandBlockEntity block = (CommandBlockEntity) helper.getBlockEntity(blockAt, CommandBlockEntity.class);
             block.getCommandBlock().setTrackOutput(true);
             block.getCommandBlock().setCommand("yolt grave list");
-            helper.assertTrue(block.getCommandBlock().performCommand(helper.getLevel()), "the command block did not run");
-            Collection<Grave> all = GraveStore.get(helper.getLevel().getServer()).all();
-            helper.assertValueEqual(block.getCommandBlock().getSuccessCount(), all.size(), "the command block's success count");
+            helper.assertTrue(withOnly(helper, List.of(grave), () -> block.getCommandBlock().performCommand(helper.getLevel())),
+                    "the command block did not run");
+            helper.assertValueEqual(block.getCommandBlock().getSuccessCount(), 1, "the command block's success count");
             String last = block.getCommandBlock().getLastOutput().getString();
-            helper.assertTrue(all.stream().anyMatch(each -> last.endsWith(line(each))), "the last output names no grave: " + last);
+            helper.assertTrue(last.endsWith(line(grave, 0)), "the last output isn't the grave's line: " + last);
         } finally {
             helper.setBlock(blockAt, Blocks.AIR);
             cleanUp(helper, grave);
