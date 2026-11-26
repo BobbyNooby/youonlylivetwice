@@ -184,8 +184,9 @@ public class HardcoreElytraGameTests {
     }
 
     // The hosted cap is hardcore.elytra.speedCap, 20 m/s by default. Test players never send a move, so the server's
-    // last one says 30 m/s every tick and a correction goes out every tick: each moves the player nowhere and sets
-    // their speed across the ground to 20 m/s the way they were going, and the server's own place for them stays.
+    // last one says 30 m/s every tick, but a test player never answers a correction either, so only the first goes out:
+    // it moves the player nowhere and sets their speed across the ground to 20 m/s the way they were going, and the
+    // server's own place for them stays.
     @GameTest(environment = ELYTRA, maxTicks = 20)
     public void elytra2AGliderPastTheCapIsHeldToIt(GameTestHelper helper) {
         ServerPlayer fast = settledGlider(helper, "CapFast", FAST);
@@ -198,7 +199,7 @@ public class HardcoreElytraGameTests {
             helper.runAfterDelay(2, () -> {
                 try {
                     List<ClientboundPlayerPositionPacket> sent = corrections(fast, mark);
-                    helper.assertFalse(sent.isEmpty(), "no correction at 30 m/s");
+                    helper.assertValueEqual(sent.size(), 1, "corrections at 30 m/s over two ticks with none answered");
                     for (ClientboundPlayerPositionPacket correction : sent) {
                         helper.assertValueEqual(correction.change().position(), Vec3.ZERO, "a correction's step");
                         Vec3 velocity = correction.change().deltaMovement();
@@ -460,11 +461,12 @@ public class HardcoreElytraGameTests {
         return player;
     }
 
-    // Wearing an elytra and gliding east at this many blocks per tick
+    // Wearing an elytra and gliding east at this many blocks per tick. The move is in before the glide starts, so the
+    // move itself sends nothing and the mod's own tick is the first to see a glider past the cap.
     private static void fly(ServerPlayer player, double blocksPerTick) {
         player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
-        player.startFallFlying();
         player.setKnownMovement(new Vec3(blocksPerTick, 0.0, 0.0));
+        player.startFallFlying();
     }
 
     // The speed cap's corrections sent from packet "from" on, told apart from teleports by their id

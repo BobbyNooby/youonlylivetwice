@@ -97,6 +97,11 @@ final class ClientKit {
     // client past HELD for 2 ticks, then the first correction set it to the cap. Three times that leaves room for lag
     // and still fails a cap that lets the client fly on past it.
     private static final int BACK_WITHIN = 6;
+    // A dive pulled level turns its fall into up to 1.3 m/s more across the ground each tick. Only one correction is on
+    // its way at a time and the next waits for a move made after the client took it, so they land every other tick at
+    // best, and between them the client goes past HELD until the gain is under 0.5 m/s a tick: for 7 ticks, measured
+    // on this test's server. A little over that leaves room for lag.
+    private static final int DIVE_BACK_WITHIN = 10;
     // How long the client must stay held once it is back at the cap
     private static final int HOLD_TICKS_AFTER = 40;
     // A dive this steep for this long, from this high, goes past 30 m/s across the ground once pulled level with no cap
@@ -223,8 +228,9 @@ final class ClientKit {
 
     /**
      * The speed cap as shipped, with a real client: a rocket fired from a slow level glide, then a steep dive pulled
-     * level with no rocket. Either way the client's speed across the ground is back at the cap within BACK_WITHIN ticks
-     * of first going past it, and stays there for HOLD_TICKS_AFTER more. Each correction the client takes keeps its
+     * level with no rocket. Either way the client's speed across the ground is back at the cap for good within
+     * BACK_WITHIN ticks of first going past it (DIVE_BACK_WITHIN for the dive), and stays there for HOLD_TICKS_AFTER
+     * more. Each correction the client takes keeps its
      * place and its vertical speed exactly and sets its speed across the ground to the cap, the client glides on
      * throughout, and it answers each one with an accept of the correction's id, which the server drops: it never waits
      * for one, logs nothing about the moves, and sends no teleport but the test's own.
@@ -245,7 +251,7 @@ final class ClientKit {
                     s -> "the server sees the client past the cap before the rocket");
             ctx.runOnClient(mc -> CorrectionProbe.clear());
             ctx.getInput().pressKey(options -> options.keyUse);
-            Held rocket = followHeld(ctx, "after a rocket");
+            Held rocket = followHeld(ctx, "after a rocket", BACK_WITHIN);
             check(rocket.pastAt() >= 0, () -> "the rocket never took the client past " + HELD + " m/s, so the cap wasn't "
                     + "tried: " + rocket.samples());
             thirdPersonShot(ctx, shot);
@@ -261,7 +267,7 @@ final class ClientKit {
                 mc.player.setXRot(LEVEL);
                 mc.player.xRotO = LEVEL;
             });
-            followHeld(ctx, "after a dive pulled level");
+            followHeld(ctx, "after a dive pulled level", DIVE_BACK_WITHIN);
             land(ctx, server, connection, home);
         });
         check(heard.isEmpty(), () -> "the server said this about the client's moves: " + heard);
@@ -277,14 +283,15 @@ final class ClientKit {
     // speeds, G while it glides
     private record Held(double top, int pastAt, List<String> samples) {}
 
-    // The client followed tick by tick after a push past the cap, with what the corrections it took did
-    private static Held followHeld(ClientGameTestContext ctx, String when) {
+    // The client followed tick by tick after a push past the cap, with what the corrections it took did. It is back
+    // for good the tick after the last one it was past HELD.
+    private static Held followHeld(ClientGameTestContext ctx, String when, int backWithin) {
         List<String> samples = new ArrayList<>();
         List<Double> speeds = new ArrayList<>();
         int pastAt = -1;
-        int backAt = -1;
+        int lastPast = -1;
         double top = 0.0;
-        int ticks = BACK_WITHIN + HOLD_TICKS_AFTER + 20;
+        int ticks = backWithin + HOLD_TICKS_AFTER + 20;
         for (int tick = 1; tick <= ticks; tick++) {
             ctx.waitTick();
             double speed = ctx.computeOnClient(ClientKit::speed);
@@ -295,21 +302,24 @@ final class ClientKit {
             top = Math.max(top, speed);
             int now = tick;
             check(gliding, () -> "the client stopped gliding " + now + " ticks " + when + ": " + samples);
-            if (speed > HELD && pastAt < 0) {
-                pastAt = tick;
-            } else if (speed <= HELD && pastAt >= 0 && backAt < 0) {
-                backAt = tick;
+            if (speed > HELD) {
+                lastPast = tick;
+                if (pastAt < 0) {
+                    pastAt = tick;
+                }
             }
         }
         LOGGER.info("The client's speed across the ground and vertical speed in m/s each tick {}, G while it glides: {}",
                 when, samples);
         int past = pastAt;
-        int back = backAt;
+        int back = lastPast + 1;
         if (past >= 0) {
-            check(back >= 0 && back - past <= BACK_WITHIN, () -> "the client went past " + HELD + " m/s " + when
-                    + " on tick " + past + " and was back on tick " + back + ", not within " + BACK_WITHIN + ": " + samples);
+            check(back - past <= backWithin, () -> "the client went past " + HELD + " m/s " + when + " on tick " + past
+                    + " and was back for good on tick " + back + ", not within " + backWithin + ": " + samples);
         }
         int heldFrom = past >= 0 ? back : 1;
+        check(heldFrom + HOLD_TICKS_AFTER <= ticks, () -> "the client was followed only to tick " + ticks + ", not "
+                + HOLD_TICKS_AFTER + " ticks past tick " + heldFrom + " " + when + ": " + samples);
         for (int tick = heldFrom; tick <= heldFrom + HOLD_TICKS_AFTER; tick++) {
             int at = tick;
             check(speeds.get(tick - 1) <= HELD, () -> "the client was at " + speeds.get(at - 1) + " m/s " + when + " on tick "

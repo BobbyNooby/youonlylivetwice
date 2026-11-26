@@ -25,6 +25,8 @@ final class Glide {
 
     // The name TinyMod logs this mod's own lines under
     private static final Logger LOGGER = LoggerFactory.getLogger("YOLT Elytra");
+    // The speed cap's correction on its way to each glider, if any
+    private static final InFlight<ServerPlayer> CORRECTIONS = new InFlight<>();
 
     private Glide() {}
 
@@ -44,7 +46,7 @@ final class Glide {
     /**
      * One player, one tick: the gravity modifier comes off when the mod is off, the player is left out or isn't gliding,
      * and otherwise is set, a rocket boosting a glider past the cut-off or the cap is ended early, and a glider past the
-     * cap is held to it.
+     * cap is held to it, by one correction at a time; see {@link InFlight}.
      */
     static void tick(ServerPlayer player) {
         ElytraSettings settings = YoltElytra.settings();
@@ -58,11 +60,53 @@ final class Glide {
         if (pastCap || pastCutoff(player)) {
             endRockets(player);
         }
-        // The moves the server has are a tick or more old, so this goes out each tick until one made after the first
-        // correction comes in. Each sets the same speed, so they don't add up. A teleport waiting for its accept has
-        // set the client's speed itself, which a correction from before it would undo.
-        if (pastCap && ((TeleportWaitAccessor) player.connection).yoltElytraAwaitingPositionFromClient() == null) {
+        hold(player, settings, movement);
+    }
+
+    // The client accepted a position packet with this id, read on the server thread
+    static void accepted(ServerPlayer player, int id) {
+        if (id == SpeedCap.CORRECTION_ID) {
+            CORRECTIONS.answered(player);
+        }
+    }
+
+    /**
+     * The server took a move from the client, or a client tick with none. A move past the cap is held at once, not at
+     * the end of the tick, so the correction is on its way as soon as it may be. A throw is logged and kept out of the
+     * packet handler.
+     */
+    static void moved(ServerPlayer player) {
+        CORRECTIONS.moved(player);
+        try {
+            if (player.isFallFlying()) {
+                ElytraSettings settings = YoltElytra.settings();
+                if (settings.enabled() && !YoltElytra.exempt(player)) {
+                    hold(player, settings, player.getKnownMovement());
+                }
+            }
+        } catch (RuntimeException e) {
+            LOGGER.error("Could not hold {} to the speed cap", player.nameAndId().name(), e);
+        }
+    }
+
+    // A glider past the cap is sent a correction, unless one is on its way already
+    private static void hold(ServerPlayer player, ElytraSettings settings, Vec3 movement) {
+        if (((TeleportWaitAccessor) player.connection).yoltElytraAwaitingPositionFromClient() != null) {
+            // A teleport sets the client's speed itself, which a correction sent before its accept would undo. The
+            // client answers a correction before a teleport sent after it, and every move after the teleport's accept
+            // is new.
+            CORRECTIONS.forget(player);
+            return;
+        }
+        if (!SpeedCap.past(movement, settings.speedCap())) {
+            return;
+        }
+        // The moves the server has are a round trip behind the client, so one correction at a time: one that landed
+        // after the client had slowed would speed it up again
+        long tick = player.level().getServer().getTickCount();
+        if (CORRECTIONS.maySend(player, tick)) {
             player.connection.send(SpeedCap.correction(SpeedCap.atCap(movement, settings.speedCap())));
+            CORRECTIONS.sent(player, tick);
         }
     }
 

@@ -77,6 +77,16 @@ public final class YoltElytra implements ModInitializer {
         return Glide.pastCutoff(player);
     }
 
+    /** The client accepted a position packet with this id. Called on the server thread. */
+    public static void onAccept(ServerPlayer player, int id) {
+        Glide.accepted(player, id);
+    }
+
+    /** The server took the player's latest move. Called on the server thread. */
+    public static void onMove(ServerPlayer player) {
+        Glide.moved(player);
+    }
+
     static Path configFile() {
         return MOD.configFile();
     }

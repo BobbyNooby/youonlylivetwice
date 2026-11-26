@@ -3,7 +3,9 @@
   "package": "bobbynooby.dev.elytra.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "CorrectionAnswerMixin",
     "FireworkRocketInvoker",
+    "KnownMovementMixin",
     "RocketCutoffMixin",
     "TeleportWaitAccessor"
   ],

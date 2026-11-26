@@ -27,6 +27,7 @@ import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Relative;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -57,6 +58,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -488,6 +490,193 @@ public class ElytraGameTests {
         helper.succeed();
     }
 
+    // The server only sees a move a while after the client made it, so moves past the cap keep coming in while a
+    // correction is on its way. Each would set the speed of a move a round trip old, so only one goes out until the
+    // client answers it.
+    @GameTest
+    public void oneCorrectionAtATime(GameTestHelper helper) {
+        ElytraSettings before = YoltElytra.swapForTesting(ElytraSettings.DEFAULTS);
+        Joined fast = join(helper, "AloneCapOnce", GameType.SURVIVAL);
+        try {
+            glide(fast.player(), new Vec3(FAST, 0.0, 0.0));
+            int mark = fast.sentCount();
+            Glide.tick(fast.player());
+            for (int move = 1; move <= 3; move++) {
+                fast.player().setKnownMovement(new Vec3(FAST, 0.0, 0.1 * move));
+                Glide.tick(fast.player());
+            }
+            helper.assertValueEqual(corrections(fast, mark), 1, "corrections with none answered");
+        } finally {
+            fast.leave();
+            YoltElytra.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    // The client answers a correction with an accept of its id, and only the moves it sends after that were made at the
+    // corrected speed. The last move in before the answer gets nothing, nor does a move under the cap after it, and the
+    // next move past the cap after it gets the next correction.
+    @GameTest
+    public void theNextCorrectionWaitsForTheAnswerAndAMoveAfterIt(GameTestHelper helper) {
+        ElytraSettings before = YoltElytra.swapForTesting(ElytraSettings.DEFAULTS);
+        Joined fast = join(helper, "AloneCapNext", GameType.SURVIVAL);
+        try {
+            glide(fast.player(), new Vec3(FAST, 0.0, 0.0));
+            int mark = fast.sentCount();
+            Glide.tick(fast.player());
+            fast.player().setKnownMovement(new Vec3(FAST, 0.0, 0.0));
+            fast.accept(Integer.MAX_VALUE, fast.player().position());
+            Glide.tick(fast.player());
+            helper.assertValueEqual(corrections(fast, mark), 1, "corrections for a move from before the answer");
+            fast.player().setKnownMovement(new Vec3(SLOW, 0.0, 0.0));
+            Glide.tick(fast.player());
+            helper.assertValueEqual(corrections(fast, mark), 1, "corrections for a move under the cap after the answer");
+            fast.player().setKnownMovement(new Vec3(FAST, 0.0, 0.0));
+            Glide.tick(fast.player());
+            helper.assertValueEqual(corrections(fast, mark), 2, "corrections for a move past the cap after the answer");
+        } finally {
+            fast.leave();
+            YoltElytra.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    // Only the accept of this mod's own correction ends its wait: not one of YOLT Hardcore's, whose id is -1, nor one
+    // of an id the server doesn't wait for
+    @GameTest
+    public void anotherAcceptLeavesTheWait(GameTestHelper helper) {
+        ElytraSettings before = YoltElytra.swapForTesting(ElytraSettings.DEFAULTS);
+        Joined fast = join(helper, "AloneCapOther", GameType.SURVIVAL);
+        try {
+            glide(fast.player(), new Vec3(FAST, 0.0, 0.0));
+            int mark = fast.sentCount();
+            Glide.tick(fast.player());
+            fast.accept(-1, fast.player().position());
+            fast.accept(teleportCount(fast.player()) + 5, fast.player().position());
+            fast.player().setKnownMovement(new Vec3(FAST, 0.0, 0.0));
+            Glide.tick(fast.player());
+            helper.assertValueEqual(corrections(fast, mark), 1, "corrections after other accepts");
+            helper.assertTrue(fast.online(), "the other accepts disconnected the player");
+        } finally {
+            fast.leave();
+            YoltElytra.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    // The client answers a correction before a teleport sent after it, and the server takes no move until the
+    // teleport's accept, so every move after that is new. A teleport ends the wait, and so does a change of dimension,
+    // which is one.
+    @GameTest
+    public void aTeleportOrADimensionChangeEndsTheWait(GameTestHelper helper) {
+        ElytraSettings before = YoltElytra.swapForTesting(ElytraSettings.DEFAULTS);
+        Joined fast = join(helper, "AloneCapMoved", GameType.SURVIVAL);
+        try {
+            glide(fast.player(), new Vec3(FAST, 0.0, 0.0));
+            int mark = fast.sentCount();
+            Glide.tick(fast.player());
+            Vec3 to = fast.player().position().add(0.0, 5.0, 0.0);
+            fast.player().connection.teleport(to.x, to.y, to.z, 0.0F, 0.0F);
+            Glide.tick(fast.player());
+            fast.accept(teleportCount(fast.player()), to);
+            fast.player().setKnownMovement(new Vec3(FAST, 0.0, 0.0));
+            Glide.tick(fast.player());
+            helper.assertValueEqual(corrections(fast, mark), 2, "corrections once the teleport was accepted");
+
+            ServerLevel nether = Objects.requireNonNull(helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER),
+                    "no Nether on the test server");
+            fast.player().teleportTo(nether, 0.5, 100.0, 0.5, Set.of(), 0.0F, 0.0F, true);
+            glide(fast.player(), new Vec3(FAST, 0.0, 0.0));
+            Glide.tick(fast.player());
+            fast.accept(teleportCount(fast.player()), fast.player().position());
+            fast.player().setKnownMovement(new Vec3(FAST, 0.0, 0.0));
+            Glide.tick(fast.player());
+            helper.assertValueEqual(corrections(fast, mark), 3, "corrections once the change of dimension was accepted");
+        } finally {
+            fast.leave();
+            YoltElytra.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    // A respawn makes a new player on the same connection, and a rejoin a new player on a new one: neither waits for an
+    // answer the old one was owed. The old correction's accept comes before the respawn's teleport's, as a client sends
+    // them.
+    @GameTest
+    public void aRespawnOrARejoinStartsWithNoWait(GameTestHelper helper) {
+        ElytraSettings before = YoltElytra.swapForTesting(ElytraSettings.DEFAULTS);
+        Joined fast = join(helper, "AloneCapBack", GameType.SURVIVAL);
+        Joined again = null;
+        try {
+            glide(fast.player(), new Vec3(FAST, 0.0, 0.0));
+            int mark = fast.sentCount();
+            Glide.tick(fast.player());
+            ServerPlayer back = helper.getLevel().getServer().getPlayerList().respawn(fast.player(), true,
+                    Entity.RemovalReason.CHANGED_DIMENSION);
+            back.connection.player = back;
+            back.connection.resetPosition();
+            fast = fast.as(back);
+            fast.accept(Integer.MAX_VALUE, back.position());
+            fast.accept(teleportCount(back), back.position());
+            glide(back, new Vec3(FAST, 0.0, 0.0));
+            Glide.tick(back);
+            helper.assertValueEqual(corrections(fast, mark), 2, "corrections after a respawn");
+
+            fast.leave();
+            fast = null;
+            again = join(helper, "AloneCapBack", GameType.SURVIVAL);
+            glide(again.player(), new Vec3(FAST, 0.0, 0.0));
+            int againMark = again.sentCount();
+            Glide.tick(again.player());
+            helper.assertValueEqual(corrections(again, againMark), 1, "corrections after a rejoin");
+        } finally {
+            if (fast != null) {
+                fast.leave();
+            }
+            if (again != null) {
+                again.leave();
+            }
+            YoltElytra.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    // A vanilla client answers every correction, but one that never does isn't waited for past two seconds. The test
+    // player stays in the player list, so the mod's own tick corrects them again once the wait is over.
+    @GameTest(maxTicks = 60)
+    public void anUnansweredCorrectionIsWaitedForTwoSeconds(GameTestHelper helper) {
+        ElytraSettings before = YoltElytra.swapForTesting(ElytraSettings.DEFAULTS);
+        Joined fast = join(helper, "AloneCapLimit", GameType.SURVIVAL);
+        Runnable cleanUp = () -> {
+            fast.leave();
+            YoltElytra.swapForTesting(before);
+        };
+        try {
+            glide(fast.player(), new Vec3(FAST, 0.0, 0.0));
+            int mark = fast.sentCount();
+            Glide.tick(fast.player());
+            helper.runAfterDelay(InFlight.LIMIT_TICKS - 2, () -> {
+                try {
+                    helper.assertValueEqual(corrections(fast, mark), 1, "corrections just before the limit");
+                } catch (RuntimeException e) {
+                    cleanUp.run();
+                    throw e;
+                }
+            });
+            helper.runAfterDelay(InFlight.LIMIT_TICKS + 2, () -> {
+                try {
+                    helper.assertValueEqual(corrections(fast, mark), 2, "corrections just after the limit");
+                } finally {
+                    cleanUp.run();
+                }
+                helper.succeed();
+            });
+        } catch (RuntimeException e) {
+            cleanUp.run();
+            throw e;
+        }
+    }
+
     // Through the server's own dispatcher, as an op typing it would
     @GameTest
     public void theCommandShowsAndReloads(GameTestHelper helper) {
@@ -711,6 +900,11 @@ public class ElytraGameTests {
             return channel.isOpen() && player.level().getServer().getPlayerList().getPlayer(player.getUUID()) == player;
         }
 
+        // The same connection with the player a respawn made on it
+        Joined as(ServerPlayer back) {
+            return new Joined(back, channel);
+        }
+
         void leave() {
             player.level().getServer().getPlayerList().remove(player);
             channel.close();
@@ -735,11 +929,17 @@ public class ElytraGameTests {
         return joined;
     }
 
-    // Wearing an elytra and gliding with this movement, in blocks per tick
+    // Wearing an elytra and gliding with this movement, in blocks per tick. The move is in before the glide starts, so
+    // the move itself sends nothing and the test's own tick is the first to see a glider past the cap.
     private static void glide(ServerPlayer player, Vec3 movement) {
         player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
-        player.startFallFlying();
         player.setKnownMovement(movement);
+        player.startFallFlying();
+    }
+
+    // The speed cap's corrections sent from message "from" on, told apart from teleports by their id
+    private static int corrections(Joined joined, int from) {
+        return (int) joined.positionPackets(from).stream().filter(packet -> packet.id() == Integer.MAX_VALUE).count();
     }
 
     private static Vec3 waitingAt(ServerPlayer player) {
