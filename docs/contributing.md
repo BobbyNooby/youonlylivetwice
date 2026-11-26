@@ -145,7 +145,7 @@ a minute. `scripts/client-tests.sh --pair PairChat` runs only the pair tests who
   leader's client is up, so its Gradle run finds the jars already built. Both keep in step through small files in
   `build/run/pair/steps/` (`Pair.java`): one side writes a step and the other waits for it, with a time limit. When one
   side fails, the other stops at its next wait, and the script stops every process it started, on Ctrl-C too.
-- **What it needs:** port 25599 free, which the script checks first, and about 4 GB of free memory once the first
+- **What it needs:** port 25599 free, which the script checks first, and about 5 GB of free memory once the first
   client is up, which it checks on Linux before it starts the second. Each window is 854x480; a tiling window manager
   puts them side by side.
 - **Where things land:** `build/run/pair/leader/` and `build/run/pair/follower/`, each with its own `screenshots/` and

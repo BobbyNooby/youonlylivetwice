@@ -63,8 +63,10 @@ fi
 port=25599
 dir=build/run/pair
 steps=$dir/steps
-# Free memory the second client needs, with its Gradle run and room to spare; its heap is capped in build.gradle
-need_mb=4000
+# Free memory the second client needs, with its Gradle run and room to spare; its heap is capped in build.gradle. On a
+# 15 GB laptop about 3.6 GB went between the second client's start and the run's lowest point, the first client's
+# growth included.
+need_mb=5000
 # A whole pair run, both Gradle runs included, takes a few minutes; this only catches a hang
 limit_s=1800
 # Once one side has failed, how long the other gets to notice and end by itself
