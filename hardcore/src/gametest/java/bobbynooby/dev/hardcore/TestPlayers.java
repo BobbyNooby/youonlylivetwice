@@ -1,5 +1,6 @@
 package bobbynooby.dev.hardcore;
 
+import bobbynooby.dev.hardcore.gametest.mixin.TeleportCountAccessor;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -10,7 +11,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -199,6 +202,35 @@ final class TestPlayers {
             }
         }
         return lines;
+    }
+
+    /** Every position packet the server has sent this player from packet "from" on, teleports and corrections alike. */
+    static List<ClientboundPlayerPositionPacket> positionPackets(ServerPlayer player, int from) {
+        List<Object> sent = sent(player);
+        List<ClientboundPlayerPositionPacket> packets = new ArrayList<>();
+        for (Object message : sent.subList(from, sent.size())) {
+            if (message instanceof ClientboundPlayerPositionPacket packet) {
+                packets.add(packet);
+            }
+        }
+        return packets;
+    }
+
+    /** The id of the last teleport the server sent this player, which waits for the client's accept until it comes. */
+    static int lastTeleport(ServerPlayer player) {
+        return ((TeleportCountAccessor) player.connection).yoltHardcoreTestAwaitingTeleport();
+    }
+
+    /**
+     * The client's accept of the last teleport, at the player's place, as a real client sends it at once. Read through the
+     * connection, as a client's packet is, and handled there and then on the server thread. The accept counts as a move
+     * from the last place the server took, which a test player who has only just joined has none of yet, so the place
+     * they stand at is taken first, as vanilla does after a respawn.
+     */
+    static void acceptTeleport(ServerPlayer player) {
+        player.connection.resetPosition();
+        CHANNELS.get(player.getUUID()).writeInbound(new ServerboundAcceptTeleportationPacket(lastTeleport(player),
+                player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()));
     }
 
     private static List<Object> sent(ServerPlayer player) {

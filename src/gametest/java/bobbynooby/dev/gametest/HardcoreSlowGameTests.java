@@ -13,6 +13,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -23,6 +24,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 import java.util.Set;
@@ -251,6 +253,68 @@ public class HardcoreSlowGameTests {
                 cleanUp.run();
             }
         }
+    }
+
+    // Hosted, the switch is YOLT's hardcore.slow.jumps. A test player has no client, so the test does what the move
+    // handler does for a real one: the jump, then the jump's move. With the switch on the move gets one correction that
+    // sets the speed across the ground, the way the player goes, to nine tenths of their running pace less one air push;
+    // with it off, none.
+    @GameTest
+    public void slow2ASlowedSprintJumpIsHeldThroughTheAir(GameTestHelper helper) {
+        ServerPlayer player = TestPlayers.join(helper, "SlowedHop", GameType.SURVIVAL, AT);
+        Runnable unregister = Slowdowns.registerForTesting("test", only(player.getUUID(), 0.4));
+        HardcoreConfig.SlowSection slow = Settings.get().hardcore.slow;
+        boolean jumpsBefore = slow.jumps;
+        Runnable cleanUp = BodyTestKit.once(() -> {
+            slow.jumps = jumpsBefore;
+            unregister.run();
+            TestPlayers.leave(player);
+        });
+        boolean waiting = false;
+        try {
+            OffsetTestKit.settle(helper, player);
+            helper.runAfterDelay(2, () -> {
+                try {
+                    assertSlow(helper, player, 0.4, "before the jump");
+                    player.setSprinting(true);
+                    // 0.1 x 1.3 x 0.6 sprinting 40% slower: 0.9 of its flat-ground pace, less the client's air push
+                    double held = 0.9 * 0.078 * 0.98 / (1.0 - 0.6 * 0.91) - 0.026 * 0.98;
+                    int mark = OffsetTestKit.mark(player);
+                    jump(player);
+                    List<ClientboundPlayerPositionPacket> sent = OffsetTestKit.sent(player, mark,
+                            ClientboundPlayerPositionPacket.class);
+                    helper.assertValueEqual(sent.size(), 1, "position packets after a slowed sprint-jump");
+                    helper.assertValueEqual(sent.getFirst().id(), Integer.MAX_VALUE, "the correction's id");
+                    helper.assertValueEqual(sent.getFirst().change().position(), Vec3.ZERO, "the correction's step");
+                    Vec3 velocity = sent.getFirst().change().deltaMovement();
+                    helper.assertTrue(velocity.distanceTo(new Vec3(0.0, 0.0, held)) < 1e-6,
+                            "the velocity sent is " + velocity + ", not " + held + " south");
+
+                    slow.jumps = false;
+                    mark = OffsetTestKit.mark(player);
+                    jump(player);
+                    helper.assertValueEqual(OffsetTestKit.sent(player, mark, ClientboundPlayerPositionPacket.class).size(), 0,
+                            "position packets with hardcore.slow.jumps off");
+                } finally {
+                    cleanUp.run();
+                }
+                helper.succeed();
+            });
+            waiting = true;
+        } finally {
+            if (!waiting) {
+                cleanUp.run();
+            }
+        }
+    }
+
+    // From the ground, as the move handler takes a client's sprint-jump south
+    private static void jump(ServerPlayer player) {
+        player.setOnGround(true);
+        player.setKnownMovement(Vec3.ZERO);
+        player.jumpFromGround();
+        player.setOnGround(false);
+        player.setKnownMovement(new Vec3(0.0, 0.42, 0.4297));
     }
 
     private static ToDoubleFunction<ServerPlayer> only(UUID id, double share) {

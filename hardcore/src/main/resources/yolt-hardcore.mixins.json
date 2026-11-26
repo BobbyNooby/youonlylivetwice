@@ -14,6 +14,7 @@
     "HardcoreFoodDataMixin",
     "HardcoreFreezeMixin",
     "HardcoreJumpMixin",
+    "HardcoreKnownMovementMixin",
     "HardcoreMobDamageMixin",
     "HardcoreMobGearMixin",
     "HardcoreMobLootMixin",
@@ -22,6 +23,7 @@
     "HardcoreSpawnCapMixin",
     "HardcoreSpawnLevelMixin",
     "HardcoreSpawnNearMixin",
+    "HardcoreTeleportWaitAccessor",
     "HardcoreTotemMixin",
     "ItemContainerContentsInvoker"
   ],

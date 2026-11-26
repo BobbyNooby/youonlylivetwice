@@ -15,6 +15,7 @@
             "bobbynooby.dev.hardcore.HardcoreDeathAloneGameTests",
             "bobbynooby.dev.hardcore.HardcoreFoodAloneGameTests",
             "bobbynooby.dev.hardcore.HardcoreReloadAloneGameTests",
+            "bobbynooby.dev.hardcore.HardcoreSlowJumpsAloneGameTests",
             "bobbynooby.dev.hardcore.HardcoreTinyModsAloneGameTests",
             "bobbynooby.dev.hardcore.HardcoreWorldAloneGameTests"
         ],
@@ -28,5 +29,8 @@
             "bobbynooby.dev.hardcore.client.AnvilAloneClientTest",
             "bobbynooby.dev.hardcore.client.SingleplayerAloneClientTest"
         ]
-    }
+    },
+    "mixins": [
+        "yolt-hardcore-gametest.mixins.json"
+    ]
 }
