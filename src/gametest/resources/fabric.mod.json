@@ -91,6 +91,7 @@
 			"bobbynooby.dev.gametest.client.ChatStoryClientTest",
 			"bobbynooby.dev.gametest.client.CoordinateLeakClientTest",
 			"bobbynooby.dev.gametest.client.CoordinateOffsetClientTest",
+			"bobbynooby.dev.gametest.client.DeadRejoinClientTest",
 			"bobbynooby.dev.gametest.client.DebugPrivacyClientTest",
 			"bobbynooby.dev.gametest.client.GraveClientTest",
 			"bobbynooby.dev.gametest.client.HandsClientTest",
