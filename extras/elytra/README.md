@@ -1,8 +1,9 @@
 # YOLT Elytra
 
-YOLT Elytra is a server-side Fabric mod for Minecraft 26.3 that makes gliding slower and floatier, and cuts a rocket's
-push short once you fly faster than 20 m/s. It is the elytra part of [You Only Live Twice](../../README.md), as a mod
-of its own for servers that want only this. Players join with a plain vanilla client.
+YOLT Elytra is a server-side Fabric mod for Minecraft 26.3 that makes gliding slower and floatier, cuts a rocket's push
+short once you fly faster than 20 m/s, and holds you to 20 m/s across the ground. It is the elytra part of
+[You Only Live Twice](../../README.md), as a mod of its own for servers that want only this. Players join with a plain
+vanilla client.
 
 ## What it does
 
@@ -13,11 +14,24 @@ It is on as soon as it is installed.
   stay vanilla.
 - While a rocket boosts you and your horizontal speed passes 20 m/s (`rocketCutoffSpeed`), the rocket ends early,
   with no explosion and no damage. 0 turns the cut-off off.
-- This makes a rocket's push shorter, but doesn't hold you at 20 m/s. Your own game moves you and does the boosting,
-  and the server only learns how fast you went a moment later, so a rocket goes on pushing for a few ticks past the
-  cut-off. Measured with one rocket fired from a slow glide: the push ended after about a fifth of a second, where
-  without the cut-off it lasted about a second, and it still took the player to about 32 m/s. The cut-off never slows
-  you itself: it only ends the rocket.
+- While you glide faster than 20 m/s across the ground (`speedCap`), the server sets your speed across the ground back
+  to 20 m/s, the way you were going, and ends any rocket boosting you. The cap is horizontal only: a dive is never
+  slowed, and a correction never changes your speed up or down. 0 turns the cap off.
+- The cap is about one round trip to the server late. Your own game moves you and does the boosting, and the server
+  only learns how fast you went a moment later, so a rocket still takes you past 20 m/s for that long before you are
+  pulled back. On a server on the same machine that was 2 ticks, a tenth of a second; on a server further away it
+  lasts about as long as your ping.
+- What it feels like: a rocket is a short kick, then you cruise at 20 m/s and slow down from there as a glide does.
+  Pulling up out of a dive turns your fall into speed only up to 20 m/s, and you keep falling as fast as you would
+  have. While the server holds you at the cap it sets the way you go to the way you were going a round trip before, so
+  turning lags by that much.
+- The server sets your speed the one way a vanilla client takes part of a velocity from it: a position packet that
+  moves you nowhere, keeps your view and your speed up or down, and sets only the speed across the ground. Your game
+  answers it as it answers any teleport, and the server drops that answer.
+- With the cap off, the cut-off alone makes a rocket's push shorter but doesn't hold you at 20 m/s. Measured with one
+  rocket fired from a slow glide: the push ended after about a fifth of a second, where without the cut-off it lasted
+  about a second, and it still took the player to about 32 m/s. The cut-off never slows you itself: it only ends the
+  rocket.
 - A rocket fired while you are already past the cut-off does nothing and isn't used up.
 - The client flies with the server's gravity itself, so the flight stays smooth.
 - Players in creative or spectator keep vanilla's elytra. Adventure counts as survival.
@@ -39,7 +53,12 @@ It is on as soon as it is installed.
   from a slow glide took the client past 20 m/s and was gone in fewer than 20 ticks, where a plain rocket lasts at
   least 20. Measured in those runs, from under 1 m/s: it pushed for 4 ticks and took the client to about 32 m/s, and
   the client then slowed by about 0.2 m/s a tick. In one run with the cut-off off, the same rocket pushed for 21
-  ticks, to about 34 m/s. A rocket fired past 20 m/s wasn't used up and didn't speed the client up.
+  ticks, to about 34 m/s. A rocket fired past 20 m/s wasn't used up and didn't speed the client up. Those runs had the
+  speed cap off.
+- With the speed cap as shipped, on the server with only this mod: one rocket from a slow glide took the client past
+  20.5 m/s for 2 ticks, to about 32 m/s, then each correction set it to 20.00 m/s and it slowed from there, to 18.6 m/s
+  40 ticks later. A dive of 100 ticks pulled level, which reaches about 30 m/s with no cap, peaked at 20.4 m/s and held
+  at 20.00. Every correction kept the client's place and its speed up or down exactly, and it glided throughout.
 
 ## Config
 
@@ -49,15 +68,17 @@ The first server start writes `config/yolt-elytra.json`:
 {
   "enabled": true,
   "glideGravityMultiplier": 0.6,
-  "rocketCutoffSpeed": 20.0
+  "rocketCutoffSpeed": 20.0,
+  "speedCap": 20.0
 }
 ```
 
 | Key | Default | What it does |
 |---|---|---|
-| `enabled` | `true` | Gliding is slower, and a rocket's push is cut short past a speed. `false` gives vanilla's elytra back. |
+| `enabled` | `true` | Gliding is slower, a rocket's push is cut short past a speed, and gliding is held to a speed across the ground. `false` gives vanilla's elytra back. |
 | `glideGravityMultiplier` | `0.6` | Gravity while gliding, 0 or more. 1.0 is vanilla. |
-| `rocketCutoffSpeed` | `20.0` | Horizontal speed in m/s past which a rocket's push ends, a few ticks later, 0 or more. 0 means never. One rocket can still take you well past it: see [What it does](#what-it-does). |
+| `rocketCutoffSpeed` | `20.0` | Horizontal speed in m/s past which a rocket's push ends, a few ticks later, 0 or more. 0 means never. With `speedCap` at 0, one rocket can still take you well past it: see [What it does](#what-it-does). |
+| `speedCap` | `20.0` | Horizontal speed in m/s a glider is held to, 0 or more. 0 means no cap. Only the speed across the ground: a dive is never slowed. A rocket still takes you past it for about one round trip to the server: see [What it does](#what-it-does). |
 
 - Each key is read on its own, so one bad value only keeps that value: the default at a server start, the value in use
   at a reload. The server log names it at a start, and `/yolt-elytra reload` names it at a reload.
@@ -75,7 +96,7 @@ Ops only.
 
 | Command | What it does |
 |---|---|
-| `/yolt-elytra` | Shows the glide gravity and rocket cut-off in use. |
+| `/yolt-elytra` | Shows the glide gravity, rocket cut-off and speed cap in use. |
 | `/yolt-elytra reload` | Reads `config/yolt-elytra.json` again. It applies from the next tick, no restart needed. |
 
 Inside You Only Live Twice there is no `/yolt-elytra`: the settings are YOLT's

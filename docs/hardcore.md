@@ -353,7 +353,7 @@ Settings: [`hardcore.anvil`](config.md#hardcoreanvil).
 
 ## Elytra nerf
 
-Gliding is slower and floatier, and a rocket's push is cut short once you fly faster than 20 m/s.
+Gliding is slower and floatier, and you can't fly faster than 20 m/s across the ground for more than a moment.
 This part is also a mod of its own, [YOLT Elytra](../extras/elytra/README.md), for a server that wants only this.
 It comes inside YOLT Hardcore's jar, which YOLT's jar holds, so YOLT needs nothing extra. It is on by default as a mod
 of its own, and off by default in YOLT and in YOLT Hardcore.
@@ -363,11 +363,22 @@ of its own, and off by default in YOLT and in YOLT Hardcore.
   stay vanilla.
 - While a rocket boosts you and your horizontal speed passes 20 m/s (`rocketCutoffSpeed`), the rocket ends early,
   with no explosion and no damage. 0 turns the cut-off off.
-- This makes a rocket's push shorter, but doesn't hold you at 20 m/s. Your own game moves you and does the boosting,
-  and the server only learns how fast you went a moment later, so a rocket goes on pushing for a few ticks past the
-  cut-off. Measured with YOLT Elytra on its own and one rocket fired from a slow glide: the push ended after about a
-  fifth of a second, where without the cut-off it lasted about a second, and it still took the player to about
-  32 m/s. The cut-off never slows you itself: it only ends the rocket.
+- While you glide faster than 20 m/s across the ground (`speedCap`), the server sets your speed across the ground back
+  to 20 m/s, the way you were going, and ends any rocket boosting you. The cap is horizontal only: a dive is never
+  slowed, and a correction never changes your speed up or down. 0 turns the cap off.
+- The cap is about one round trip to the server late. Your own game moves you and does the boosting, and the server
+  only learns how fast you went a moment later, so a rocket still takes you past 20 m/s for that long before you are
+  pulled back. Measured with YOLT Elytra on its own, on a server on the same machine, with one rocket fired from a slow
+  glide: past 20.5 m/s for 2 ticks (a tenth of a second), up to about 32 m/s, then 20 m/s. On a server further away it
+  lasts about as long as your ping.
+- What it feels like: a rocket is a short kick, then you cruise at 20 m/s and slow down from there as a glide does.
+  Pulling up out of a dive turns your fall into speed only up to 20 m/s, and you keep falling as fast as you would
+  have. While the server holds you at the cap it sets the way you go to the way you were going a round trip before, so
+  turning lags by that much.
+- With the cap off, the cut-off alone makes a rocket's push shorter but doesn't hold you at 20 m/s. Measured with one
+  rocket fired from a slow glide: the push ended after about a fifth of a second, where without the cut-off it lasted
+  about a second, and it still took the player to about 32 m/s. The cut-off never slows you itself: it only ends the
+  rocket.
 - A rocket fired while you are already past the cut-off does nothing and isn't used up.
 - The client flies with the server's gravity itself, so the flight stays smooth.
 - Weight, legs and the limp don't slow gliding.

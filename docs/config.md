@@ -405,9 +405,10 @@ instead. It is on by default as a mod of its own, and off by default in YOLT and
 
 | Key | Default | What it does | Restart? |
 |---|---|---|---|
-| `enabled` | `false` | Gliding is slower, and a rocket's push is cut short past a speed. | No |
+| `enabled` | `false` | Gliding is slower, a rocket's push is cut short past a speed, and gliding is held to a speed across the ground. | No |
 | `glideGravityMultiplier` | `0.6` | Gravity while gliding, 0 or more. 1.0 is vanilla. | No |
-| `rocketCutoffSpeed` | `20.0` | Horizontal speed in m/s past which a rocket's push ends, a few ticks later, 0 or more. 0 means never. One rocket can still take you well past it: see [elytra nerf](hardcore.md#elytra-nerf). | No |
+| `rocketCutoffSpeed` | `20.0` | Horizontal speed in m/s past which a rocket's push ends, a few ticks later, 0 or more. 0 means never. With `speedCap` at 0, one rocket can still take you well past it: see [elytra nerf](hardcore.md#elytra-nerf). | No |
+| `speedCap` | `20.0` | Horizontal speed in m/s a glider is held to, 0 or more. 0 means no cap. Only the speed across the ground: a dive is never slowed. A rocket still takes you past it for about one round trip to the server: see [elytra nerf](hardcore.md#elytra-nerf). | No |
 
 ### `hardcore.tougherMobs`
 

@@ -64,6 +64,8 @@
   `skins.mode: off`.
 - **Hardcore slowdowns** slow walking and running on the ground only. Sprint-jumping mostly skips them, since a jump
   gets a fixed push from the game. Swimming, ladders, elytra, horses, boats and minecarts ignore them.
+- **The elytra speed cap** is about one round trip to the server late, so a rocket still takes a glider past it for
+  that long. The client takes the corrected speed itself, so a modified client can ignore it.
 - **Hardcore and modified clients.** Vanilla sends a nearby player's attributes and frozen ticks to clients that can
   see them, so a modified client can tell that a player it already sees is slowed, cursed or cold. It can't learn who
   is online or where anyone is.
