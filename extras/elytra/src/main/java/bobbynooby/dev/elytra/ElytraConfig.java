@@ -16,14 +16,16 @@ public final class ElytraConfig {
     static final String ENABLED = "enabled";
     static final String GLIDE_GRAVITY_MULTIPLIER = "glideGravityMultiplier";
     static final String ROCKET_CUTOFF_SPEED = "rocketCutoffSpeed";
+    static final String SPEED_CAP = "speedCap";
     // The keys in the order the file lists them
     static final SettingsFile<ElytraSettings> FORMAT = new SettingsFile<>(FILE, List.of(
             Key.flag(ENABLED, ElytraSettings::enabled),
             Key.number(GLIDE_GRAVITY_MULTIPLIER, ElytraSettings::isMultiplier, "0 or more",
                     ElytraSettings::glideGravityMultiplier),
-            Key.number(ROCKET_CUTOFF_SPEED, ElytraSettings::isSpeed, "0 or more", ElytraSettings::rocketCutoffSpeed)),
+            Key.number(ROCKET_CUTOFF_SPEED, ElytraSettings::isSpeed, "0 or more", ElytraSettings::rocketCutoffSpeed),
+            Key.number(SPEED_CAP, ElytraSettings::isSpeed, "0 or more", ElytraSettings::speedCap)),
             values -> new ElytraSettings(values.flag(ENABLED), values.number(GLIDE_GRAVITY_MULTIPLIER),
-                    values.number(ROCKET_CUTOFF_SPEED)));
+                    values.number(ROCKET_CUTOFF_SPEED), values.number(SPEED_CAP)));
 
     private ElytraConfig() {}
 

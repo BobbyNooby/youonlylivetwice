@@ -98,7 +98,7 @@ class HardcoreFileParityTest {
                       "hungerTax": {"multiplier": -1},
                       "mending": {"durabilityPerXp": -1},
                       "anvil": {"enchantCost": 0, "repairCost": 40, "renameCost": -1, "breakChance": 2},
-                      "elytra": {"glideGravityMultiplier": -1, "rocketCutoffSpeed": -1},
+                      "elytra": {"glideGravityMultiplier": -1, "rocketCutoffSpeed": -1, "speedCap": -1},
                       "tougherMobs": {"health": 0, "damage": -1, "speed": -1, "damageAppliesTo": "villagers",
                                       "overrides": {"minecraft:ghast": {"helth": 2.0}}},
                       "relentlessMobs": {"followRange": 0, "doorBreakerChance": 2},

@@ -68,8 +68,9 @@ final class ClientKit {
     private static final float NOSE_DOWN = 30.0F;
     private static final int LANDING_TIMEOUT = 600;
     private static final int ROCKETS = 5;
-    // The shipped glide gravity with no rocket cut-off, for the vanilla rocket the others are measured against
-    private static final ElytraSettings NO_CUTOFF = new ElytraSettings(true, MULTIPLIER, 0.0);
+    // The shipped glide gravity with no rocket cut-off and no speed cap, for the vanilla rocket the others are measured
+    // against
+    private static final ElytraSettings NO_CUTOFF = new ElytraSettings(true, MULTIPLIER, 0.0, 0.0);
     // A plain rocket lasts at least 20 ticks on the server, 10 for each of its 1 + 1 flight steps, before it explodes. The
     // client has it from the tick after it is fired to the tick after it ends, which can put it a tick either way.
     private static final int ROCKET_LEAST_LIFE = 20;

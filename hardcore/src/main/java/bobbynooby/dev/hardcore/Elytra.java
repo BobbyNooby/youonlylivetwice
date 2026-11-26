@@ -21,6 +21,6 @@ public final class Elytra {
     private static ElytraSettings settings() {
         HardcoreConfig.ElytraSection elytra = Host.settings().elytra;
         return new ElytraSettings(Host.on(c -> c.elytra.enabled), elytra.glideGravityMultiplier,
-                elytra.rocketCutoffSpeed);
+                elytra.rocketCutoffSpeed, elytra.speedCap);
     }
 }

@@ -21,7 +21,7 @@ import static bobbynooby.dev.elytra.client.ClientKit.check;
  * gravity and speeds.
  */
 public class SingleplayerAloneClientTest implements FabricClientGameTest {
-    private static final String START_LINE = "YOLT Elytra on: glide gravity 0.6, rocket cut-off 20 m/s";
+    private static final String START_LINE = "YOLT Elytra on: glide gravity 0.6, rocket cut-off 20 m/s, speed cap 20 m/s";
 
     @Override
     public void runTest(ClientGameTestContext ctx) {

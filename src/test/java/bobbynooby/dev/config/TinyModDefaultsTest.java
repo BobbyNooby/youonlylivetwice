@@ -36,6 +36,7 @@ class TinyModDefaultsTest {
         assertEquals(ElytraSettings.DEFAULTS.glideGravityMultiplier(), elytra.glideGravityMultiplier,
                 "glideGravityMultiplier");
         assertEquals(ElytraSettings.DEFAULTS.rocketCutoffSpeed(), elytra.rocketCutoffSpeed, "rocketCutoffSpeed");
+        assertEquals(ElytraSettings.DEFAULTS.speedCap(), elytra.speedCap, "speedCap");
     }
 
     // Both ship on, so a server that moves from YOLT to the mod on its own, or back, keeps hiding coordinates

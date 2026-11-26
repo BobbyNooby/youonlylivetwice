@@ -83,6 +83,7 @@ class HardcoreChecksTest {
             bad(c -> c.anvil.breakChance = 2, "hardcore.anvil.breakChance"),
             bad(c -> c.elytra.glideGravityMultiplier = -1, "hardcore.elytra.glideGravityMultiplier"),
             bad(c -> c.elytra.rocketCutoffSpeed = -1, "hardcore.elytra.rocketCutoffSpeed"),
+            bad(c -> c.elytra.speedCap = -1, "hardcore.elytra.speedCap"),
             bad(c -> c.tougherMobs.health = 0, "hardcore.tougherMobs.health"),
             bad(c -> c.tougherMobs.damage = -1, "hardcore.tougherMobs.damage"),
             bad(c -> c.tougherMobs.speed = -1, "hardcore.tougherMobs.speed"),

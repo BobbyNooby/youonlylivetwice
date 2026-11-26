@@ -133,6 +133,10 @@ public final class HardcoreChecks {
             c.elytra.rocketCutoffSpeed = fallback.elytra.rocketCutoffSpeed;
             fellBack.accept("hardcore.elytra.rocketCutoffSpeed", "must be 0 or more");
         }
+        if (!ElytraSettings.isSpeed(c.elytra.speedCap)) {
+            c.elytra.speedCap = fallback.elytra.speedCap;
+            fellBack.accept("hardcore.elytra.speedCap", "must be 0 or more");
+        }
         tougherMobs(c.tougherMobs, fallback.tougherMobs, fellBack);
         if (!(c.relentlessMobs.followRange > 0)) {
             c.relentlessMobs.followRange = fallback.relentlessMobs.followRange;

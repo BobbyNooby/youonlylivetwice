@@ -256,11 +256,12 @@ public final class HardcoreConfig {
     }
 
     // Lighter gravity while gliding means a slower, floatier glide; a rocket boosting a glider past the cut-off, in m/s,
-    // is ended early, and one fired past it is refused; 0 for never
+    // is ended early, and one fired past it is refused; a glider is held to the speed cap, in horizontal m/s; 0 for never
     public static class ElytraSection {
         public boolean enabled = false;
         public double glideGravityMultiplier = 0.6;
         public double rocketCutoffSpeed = 20.0;
+        public double speedCap = 20.0;
     }
 
     // Multipliers on hostile mobs, set as each mob loads; overrides name only the values that differ for that mob

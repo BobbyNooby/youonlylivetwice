@@ -16,16 +16,16 @@ class ElytraConfigTest {
 
     @Test
     void theDefaultsAreOn() {
-        assertEquals(new ElytraSettings(true, 0.6, 20.0), ElytraSettings.DEFAULTS);
-        assertEquals("{\n  \"enabled\": true,\n  \"glideGravityMultiplier\": 0.6,\n  \"rocketCutoffSpeed\": 20.0\n}\n",
-                ElytraConfig.json(ElytraSettings.DEFAULTS));
+        assertEquals(new ElytraSettings(true, 0.6, 20.0, 20.0), ElytraSettings.DEFAULTS);
+        assertEquals("{\n  \"enabled\": true,\n  \"glideGravityMultiplier\": 0.6,\n  \"rocketCutoffSpeed\": 20.0,\n"
+                + "  \"speedCap\": 20.0\n}\n", ElytraConfig.json(ElytraSettings.DEFAULTS));
     }
 
     @Test
     void aWholeFileIsReadAsWritten() {
-        SettingsFile.Parsed<ElytraSettings> parsed =
-                parse("{\"enabled\": false, \"glideGravityMultiplier\": 0.8, \"rocketCutoffSpeed\": 35}");
-        assertEquals(new ElytraSettings(false, 0.8, 35.0), parsed.settings());
+        SettingsFile.Parsed<ElytraSettings> parsed = parse(
+                "{\"enabled\": false, \"glideGravityMultiplier\": 0.8, \"rocketCutoffSpeed\": 35, \"speedCap\": 25}");
+        assertEquals(new ElytraSettings(false, 0.8, 35.0, 25.0), parsed.settings());
         assertTrue(parsed.refused().isEmpty() && parsed.missing().isEmpty() && parsed.unknown().isEmpty(), parsed.toString());
     }
 
@@ -40,21 +40,30 @@ class ElytraConfigTest {
             SettingsFile.Parsed<ElytraSettings> cutoff = parse("{\"rocketCutoffSpeed\": " + bad + "}");
             assertEquals(ElytraSettings.DEFAULTS, cutoff.settings(), bad);
             assertEquals(List.of("rocketCutoffSpeed must be 0 or more, kept 20.0"), cutoff.refused(), bad);
+
+            SettingsFile.Parsed<ElytraSettings> cap = parse("{\"speedCap\": " + bad + "}");
+            assertEquals(ElytraSettings.DEFAULTS, cap.settings(), bad);
+            assertEquals(List.of("speedCap must be 0 or more, kept 20.0"), cap.refused(), bad);
         }
     }
 
-    // A cut-off of 0 never cuts, which is a setting of its own and not a mistake, and 0 is where both rules start
+    // A cut-off or a cap of 0 is off, which is a setting of its own and not a mistake, and 0 is where every rule starts
     @Test
-    void zeroIsAllowedForBoth() {
-        SettingsFile.Parsed<ElytraSettings> parsed = parse("{\"glideGravityMultiplier\": 0, \"rocketCutoffSpeed\": 0}");
-        assertEquals(new ElytraSettings(true, 0.0, 0.0), parsed.settings());
+    void zeroIsAllowedForEach() {
+        SettingsFile.Parsed<ElytraSettings> parsed =
+                parse("{\"glideGravityMultiplier\": 0, \"rocketCutoffSpeed\": 0, \"speedCap\": 0}");
+        assertEquals(new ElytraSettings(true, 0.0, 0.0, 0.0), parsed.settings());
         assertTrue(parsed.refused().isEmpty(), parsed.refused().toString());
     }
 
     @Test
     void theDescribeLine() {
-        assertEquals("Elytra: glide gravity 0.6, rocket cut-off 20 m/s", ElytraSettings.DEFAULTS.describe());
-        assertEquals("Elytra: glide gravity 0.6, no rocket cut-off", new ElytraSettings(true, 0.6, 0.0).describe());
-        assertEquals("The elytra nerf is off", new ElytraSettings(false, 0.6, 20.0).describe());
+        assertEquals("Elytra: glide gravity 0.6, rocket cut-off 20 m/s, speed cap 20 m/s",
+                ElytraSettings.DEFAULTS.describe());
+        assertEquals("Elytra: glide gravity 0.6, no rocket cut-off, speed cap 20 m/s",
+                new ElytraSettings(true, 0.6, 0.0, 20.0).describe());
+        assertEquals("Elytra: glide gravity 0.6, rocket cut-off 20 m/s, no speed cap",
+                new ElytraSettings(true, 0.6, 20.0, 0.0).describe());
+        assertEquals("The elytra nerf is off", new ElytraSettings(false, 0.6, 20.0, 20.0).describe());
     }
 }

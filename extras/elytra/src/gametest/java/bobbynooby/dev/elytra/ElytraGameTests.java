@@ -106,7 +106,7 @@ public class ElytraGameTests {
             Glide.tick(glider);
             assertGravity(helper, glider, -0.4, "before the reload");
 
-            write(file, ElytraConfig.json(new ElytraSettings(false, 0.6, 20.0)));
+            write(file, ElytraConfig.json(new ElytraSettings(false, 0.6, 20.0, 20.0)));
             SettingsFile.Result<ElytraSettings> result = YoltElytra.reload();
             helper.assertFalse(result.failed(), "the reload failed: " + result.notes());
             helper.assertFalse(YoltElytra.settings().enabled(), "the mod is still on after the reload");
@@ -262,7 +262,7 @@ public class ElytraGameTests {
         ServerPlayer fast = glider(helper, "AloneNoCutoff", GameType.SURVIVAL, FAST);
         try {
             helper.assertTrue(YoltElytra.pastCutoff(fast), "not past the default cut-off at 30 m/s");
-            YoltElytra.swapForTesting(new ElytraSettings(true, 0.6, 0.0));
+            YoltElytra.swapForTesting(new ElytraSettings(true, 0.6, 0.0, 20.0));
             helper.assertFalse(YoltElytra.pastCutoff(fast), "past a cut-off of 0 at 30 m/s");
         } finally {
             land(fast);
@@ -281,10 +281,11 @@ public class ElytraGameTests {
             List<String> said = new ArrayList<>();
             CommandSourceStack source = source(helper.getLevel().getServer(), said);
             helper.assertValueEqual(run(helper, source, "yolt-elytra"), 1, "/yolt-elytra");
-            helper.assertTrue(said.contains("Elytra: glide gravity 0.6, rocket cut-off 20 m/s"), "it said " + said);
+            helper.assertTrue(said.contains("Elytra: glide gravity 0.6, rocket cut-off 20 m/s, speed cap 20 m/s"),
+                    "it said " + said);
 
             said.clear();
-            write(file, ElytraConfig.json(new ElytraSettings(false, 0.6, 20.0)));
+            write(file, ElytraConfig.json(new ElytraSettings(false, 0.6, 20.0, 20.0)));
             helper.assertValueEqual(run(helper, source, "yolt-elytra reload"), 1, "/yolt-elytra reload");
             helper.assertTrue(said.contains("Reloaded yolt-elytra.json. The elytra nerf is off"), "it said " + said);
         } finally {
@@ -306,7 +307,7 @@ public class ElytraGameTests {
             CommandSourceStack op = source(helper.getLevel().getServer(), said);
             CommandSourceStack player = op.withPermission(LevelBasedPermissionSet.forLevel(PermissionLevel.ALL));
             refused(helper, player, "yolt-elytra");
-            String off = ElytraConfig.json(new ElytraSettings(false, 0.6, 20.0));
+            String off = ElytraConfig.json(new ElytraSettings(false, 0.6, 20.0, 20.0));
             write(file, off);
             refused(helper, player, "yolt-elytra reload");
             helper.assertTrue(said.isEmpty(), "it said " + said);

@@ -357,6 +357,7 @@ class HardcoreConfigTest {
         d.put("hardcore.elytra.enabled", "false");
         d.put("hardcore.elytra.glideGravityMultiplier", "0.6");
         d.put("hardcore.elytra.rocketCutoffSpeed", "20.0");
+        d.put("hardcore.elytra.speedCap", "20.0");
         d.put("hardcore.tougherMobs.enabled", "false");
         d.put("hardcore.tougherMobs.health", "1.5");
         d.put("hardcore.tougherMobs.damage", "1.25");
@@ -521,7 +522,7 @@ class HardcoreConfigTest {
                   "hungerTax": {"multiplier": -1},
                   "mending": {"durabilityPerXp": -1},
                   "anvil": {"enchantCost": 0, "repairCost": 40, "renameCost": -1, "breakChance": 2},
-                  "elytra": {"glideGravityMultiplier": -1, "rocketCutoffSpeed": -1},
+                  "elytra": {"glideGravityMultiplier": -1, "rocketCutoffSpeed": -1, "speedCap": -1},
                   "tougherMobs": {"health": 0, "damage": -1, "speed": -1, "damageAppliesTo": "villagers",
                                   "overrides": {"minecraft:ghast": {"helth": 2.0}}},
                   "relentlessMobs": {"followRange": 0, "doorBreakerChance": 2},
@@ -587,6 +588,7 @@ class HardcoreConfigTest {
                 "hardcore.anvil.breakChance: must be 0 to 1",
                 "hardcore.elytra.glideGravityMultiplier: must be 0 or more",
                 "hardcore.elytra.rocketCutoffSpeed: must be 0 or more",
+                "hardcore.elytra.speedCap: must be 0 or more",
                 "hardcore.tougherMobs.health: must be above 0",
                 "hardcore.tougherMobs.damage: must be 0 or more",
                 "hardcore.tougherMobs.speed: must be 0 or more",
