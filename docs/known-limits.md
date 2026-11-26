@@ -64,10 +64,13 @@
   `skins.mode: off`.
 - **Hardcore slowdowns** slow walking and running on the ground. A slowed sprint-jump is held through the air to about
   your running pace, but the hold starts once the jump reaches the server, so the jump's first push gets through and
-  more of each jump does on a laggy connection. The client takes the held speed itself, so a modified client can
-  ignore it and hop at full speed. Horses, boats, minecarts, elytra, swimming and ladders ignore the slowdowns.
+  more of each jump does on a laggy connection, where a jump is held about once a round trip. The client takes the
+  held speed itself, so a modified client can ignore it and hop at full speed. Horses, boats, minecarts, elytra,
+  swimming and ladders ignore the slowdowns.
 - **The elytra speed cap** is about one round trip to the server late, so a rocket still takes a glider past it for
-  that long. The client takes the corrected speed itself, so a modified client can ignore it.
+  that long. Only one correction is on its way at a time, but on a laggy connection that one can land after the glider
+  has slowed and set it back to 20 m/s once. The client takes the corrected speed itself, so a modified client can
+  ignore it.
 - **Hardcore and modified clients.** Vanilla sends a nearby player's attributes and frozen ticks to clients that can
   see them, so a modified client can tell that a player it already sees is slowed, cursed or cold. It can't learn who
   is online or where anyone is.

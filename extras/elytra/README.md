@@ -21,13 +21,18 @@ It is on as soon as it is installed.
   only learns how fast you went a moment later, so a rocket still takes you past 20 m/s for that long before you are
   pulled back. On a server on the same machine that was 2 ticks, a tenth of a second; on a server further away it
   lasts about as long as your ping.
+- Only one correction is on its way at a time: the next waits until your game has answered it and sent a move made
+  after it. One that lands after you have slowed sets you back to 20 m/s, so on a laggy connection that happens at
+  most once, not once for every move you made meanwhile.
 - What it feels like: a rocket is a short kick, then you cruise at 20 m/s and slow down from there as a glide does.
-  Pulling up out of a dive turns your fall into speed only up to 20 m/s, and you keep falling as fast as you would
-  have. While the server holds you at the cap it sets the way you go to the way you were going a round trip before, so
-  turning lags by that much.
+  Pulling up out of a dive turns your fall into speed only up to about 20 m/s, and you keep falling as fast as you
+  would have. The corrections land every other tick at most, so for the first third of a second after pulling level
+  you are up to 1.3 m/s past the cap on the ticks between them. While the server holds you at the cap it sets the way
+  you go to the way you were going a round trip before, so turning lags by that much.
 - The server sets your speed the one way a vanilla client takes part of a velocity from it: a position packet that
   moves you nowhere, keeps your view and your speed up or down, and sets only the speed across the ground. Your game
-  answers it as it answers any teleport, and the server drops that answer.
+  answers it as it answers any teleport. The server itself drops that answer; the mod reads it to know the correction
+  landed.
 - With the cap off, the cut-off alone makes a rocket's push shorter but doesn't hold you at 20 m/s. Measured with one
   rocket fired from a slow glide: the push ended after about a fifth of a second, where without the cut-off it lasted
   about a second, and it still took the player to about 32 m/s. The cut-off never slows you itself: it only ends the
@@ -56,9 +61,15 @@ It is on as soon as it is installed.
   ticks, to about 34 m/s. A rocket fired past 20 m/s wasn't used up and didn't speed the client up. Those runs had the
   speed cap off.
 - With the speed cap as shipped, on the server with only this mod: one rocket from a slow glide took the client past
-  20.5 m/s for 2 ticks, to about 32 m/s, then each correction set it to 20.00 m/s and it slowed from there, to 18.6 m/s
-  40 ticks later. A dive of 100 ticks pulled level, which reaches about 30 m/s with no cap, peaked at 20.4 m/s and held
-  at 20.00. Every correction kept the client's place and its speed up or down exactly, and it glided throughout.
+  20.5 m/s for 2 ticks, to about 32 m/s, then one correction set it to 20.00 m/s and it slowed from there, to 18.5 m/s
+  40 ticks later. A dive of 100 ticks pulled level, which reaches about 30 m/s with no cap, was set to 20.00 m/s every
+  other tick and went up to 21.3, 21.0, 20.8 and 20.6 m/s on the ticks between, then stayed at or under 20.5 m/s from
+  7 ticks after it first passed it. Every correction kept the client's place and its speed up or down exactly, and it
+  glided throughout.
+- The same with every position packet held back 10 ticks, as on a connection with half a second of lag each way: a
+  glider pulled up after a rocket climbed 44.0 blocks with the cap and 61.8 without it, and one that landed at 20 m/s
+  slid 4.6 blocks, as with no lag, with one correction after it landed. When every move got a correction, the capped
+  glider climbed 62.3 blocks, higher than with no cap, and slid 11.2 blocks with 10 corrections after landing.
 
 ## Config
 

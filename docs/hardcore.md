@@ -108,15 +108,18 @@ cap.
 - It slows walking and running on the ground. Swimming, ladders, elytra, horses, boats and minecarts ignore it.
 - Jumping through the air doesn't use your speed: a sprint-jump gets a fixed push from the game. So while you are
   slowed, the server holds each sprint-jump (`hardcore.slow.jumps`, on by default): from the jump until you land, it
-  sets your speed across the ground back to 90% of your running pace with that slowdown each time you reach it, the
-  way you were going. The jump's own push still carries you for its first tick or two, so hopping comes out about as
-  fast as running. Measured with YOLT Hardcore on its own, on a server on the same machine, on flat ground at 40%
-  slower: running 3.37 m/s, sprint-jumping 3.61 m/s with the hold and 6.59 m/s without it. Jump height, where you are
+  sets your speed across the ground back to 90% of your running pace with that slowdown when you reach it, the way
+  you were going. The jump's own push still carries you for its first tick or two, so hopping comes out about as fast
+  as running. Measured with YOLT Hardcore on its own, on a server on the same machine, on flat ground at 40% slower:
+  running 3.37 m/s, sprint-jumping 3.70 m/s with the hold and 6.59 m/s without it. Jump height, where you are
   and where you look are never changed, and you still steer in the air: measured the same way, a held hopper turned
   at least as quickly as one without the hold.
-- The hold starts once your jump reaches the server, so on a server further away more of each jump goes unheld. A
-  jump without sprinting isn't held: it is about as fast as running anyway (3.51 m/s at 40% slower). A glide, water,
-  a ladder, a ride, a hit or a push ends the hold for that jump. With no slowdown on you, nothing is held.
+- The hold starts once your jump reaches the server, so on a server further away more of each jump goes unheld. Only
+  one correction is on its way at a time: the next waits until your game has answered it and sent a move made after
+  it, since one that lands after you have stopped or turned would push you on the old way. So a jump is held about
+  once a round trip, and after you stop at most one correction pushes you on. A jump without sprinting isn't held: it
+  is about as fast as running anyway (3.51 m/s at 40% slower). A glide, water, a ladder, a ride, a hit or a push ends
+  the hold for that jump. With no slowdown on you, nothing is held.
 - `/status` shows the total, capped, as "Total 46% slower · cap 50%". Its hover says that potions are not included.
 
 **Field of view:** a slowed vanilla client narrows its view a little, the same way it widens it when you sprint. That
@@ -380,10 +383,15 @@ of its own, and off by default in YOLT and in YOLT Hardcore.
   pulled back. Measured with YOLT Elytra on its own, on a server on the same machine, with one rocket fired from a slow
   glide: past 20.5 m/s for 2 ticks (a tenth of a second), up to about 32 m/s, then 20 m/s. On a server further away it
   lasts about as long as your ping.
+- Only one correction is on its way at a time: the next waits until your game has answered it and sent a move made
+  after it. One that lands after you have slowed sets you back to 20 m/s, so on a laggy connection that happens at
+  most once, not once for every move you made meanwhile. Measured with position packets held back half a second: a
+  glider pulled up after a rocket climbed 44 blocks with the cap and 62 without it.
 - What it feels like: a rocket is a short kick, then you cruise at 20 m/s and slow down from there as a glide does.
-  Pulling up out of a dive turns your fall into speed only up to 20 m/s, and you keep falling as fast as you would
-  have. While the server holds you at the cap it sets the way you go to the way you were going a round trip before, so
-  turning lags by that much.
+  Pulling up out of a dive turns your fall into speed only up to about 20 m/s, and you keep falling as fast as you
+  would have. The corrections land every other tick at most, so for the first third of a second after pulling level
+  you are up to 1.3 m/s past the cap on the ticks between them. While the server holds you at the cap it sets the way
+  you go to the way you were going a round trip before, so turning lags by that much.
 - With the cap off, the cut-off alone makes a rocket's push shorter but doesn't hold you at 20 m/s. Measured with one
   rocket fired from a slow glide: the push ended after about a fifth of a second, where without the cut-off it lasted
   about a second, and it still took the player to about 32 m/s. The cut-off never slows you itself: it only ends the
