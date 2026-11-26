@@ -11,11 +11,14 @@ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Optional;
 
 /** /yolt grave list and remove. */
 final class GraveCommands {
+    private static final long DAY = Duration.ofDays(1).toMillis();
+
     private GraveCommands() {}
 
     static void register(LiteralArgumentBuilder<CommandSourceStack> yolt) {
@@ -34,12 +37,24 @@ final class GraveCommands {
             // An empty list is still an answer, so the command succeeded
             return YoltCommands.done(source, "No graves.");
         }
+        YoltCommands.reply(source, count(graves.size(), "grave") + ":");
+        long now = System.currentTimeMillis();
         for (Grave grave : graves) {
             BlockPos pos = grave.pos();
             YoltCommands.reply(source, grave.ownerName() + " " + grave.dimension().identifier() + " " + pos.getX() + " " + pos.getY()
-                    + " " + pos.getZ());
+                    + " " + pos.getZ() + ", " + count(ageDays(grave, now), "day") + " old, " + count(grave.items().size(), "stack"));
         }
         return graves.size();
+    }
+
+    // Whole days, rounded down. A grave dated ahead of the clock, as after the clock was set back, is 0 days old.
+    private static long ageDays(Grave grave, long now) {
+        return Math.max(0, now - grave.createdAt()) / DAY;
+    }
+
+    // "1 stack", "3 stacks"
+    private static String count(long amount, String noun) {
+        return amount + " " + (amount == 1 ? noun : noun + "s");
     }
 
     private static int graveRemove(CommandSourceStack source, BlockPos pos) {

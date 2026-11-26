@@ -34,25 +34,87 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.phys.AABB;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 // Commands run as the console; each test removes the grave it made
 public class GraveCommandGameTests {
+    private static final long DAY = Duration.ofDays(1).toMillis();
+    private static final long HOUR = Duration.ofHours(1).toMillis();
+
     @GameTest
     public void listShowsGrave(GameTestHelper helper) {
         Grave grave = makeGrave(helper);
         try {
             List<String> out = run(helper, "yolt grave list");
             BlockPos pos = grave.pos();
-            String line = "Ghost " + grave.dimension().identifier() + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
+            String line = "Ghost " + grave.dimension().identifier() + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ()
+                    + ", 0 days old, 3 stacks";
             helper.assertTrue(out.contains(line), "list lacks '" + line + "': " + out);
         } finally {
             cleanUp(helper, grave);
+        }
+        helper.succeed();
+    }
+
+    // The first line is how many graves there are, then a line for each
+    @GameTest
+    public void listStartsWithTheTotal(GameTestHelper helper) {
+        Grave grave = makeGrave(helper);
+        try {
+            List<String> out = run(helper, "yolt grave list");
+            int total = GraveStore.get(helper.getLevel().getServer()).all().size();
+            helper.assertValueEqual(out.get(0), total == 1 ? "1 grave:" : total + " graves:", "the first line");
+            helper.assertValueEqual(out.size(), total + 1, "lines");
+        } finally {
+            cleanUp(helper, grave);
+        }
+        helper.succeed();
+    }
+
+    @GameTest
+    public void listOfOneGraveSaysGrave(GameTestHelper helper) {
+        Grave grave = makeGrave(helper);
+        try {
+            List<String> out = withOnly(helper, List.of(grave), () -> run(helper, "yolt grave list"));
+            helper.assertValueEqual(out, List.of("1 grave:", line(grave, 0)), "command output");
+        } finally {
+            cleanUp(helper, grave);
+        }
+        helper.succeed();
+    }
+
+    // The age is in whole days, rounded down. A grave dated ahead of the clock, as after the clock was set back, is 0
+    // days old. The records only live for this tick, so they need no head.
+    @GameTest
+    public void listShowsEachGravesAgeAndStacks(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        GraveStore store = GraveStore.get(level.getServer());
+        long now = System.currentTimeMillis();
+        Grave fiveDays = record(level.dimension(), helper.absolutePos(new BlockPos(1, 1, 1)), now - 5 * DAY - HOUR,
+                new ItemStack(Items.DIAMOND));
+        Grave oneDay = record(level.dimension(), helper.absolutePos(new BlockPos(2, 1, 1)), now - DAY - HOUR,
+                new ItemStack(Items.DIAMOND), new ItemStack(Items.IRON_SWORD));
+        Grave ahead = record(level.dimension(), helper.absolutePos(new BlockPos(3, 1, 1)), now + DAY,
+                new ItemStack(Items.DIAMOND), new ItemStack(Items.IRON_SWORD));
+        List<Grave> graves = List.of(fiveDays, oneDay, ahead);
+        graves.forEach(store::put);
+        try {
+            List<String> out = run(helper, "yolt grave list");
+            for (String line : List.of(at(fiveDays) + ", 5 days old, 1 stack", at(oneDay) + ", 1 day old, 2 stacks",
+                    at(ahead) + ", 0 days old, 2 stacks")) {
+                helper.assertTrue(out.contains(line), "list lacks '" + line + "': " + out);
+            }
+        } finally {
+            graves.forEach(grave -> store.remove(grave.id()));
         }
         helper.succeed();
     }
@@ -264,7 +326,7 @@ public class GraveCommandGameTests {
         Grave grave = makeGrave(helper);
         TestPlayers.Recording player = TestPlayers.joinRecording(helper, "Nosy", GameType.SURVIVAL, new BlockPos(1, 1, 1));
         BlockPos pos = grave.pos();
-        String line = "Ghost " + grave.dimension().identifier() + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
+        String line = line(grave, 0);
         try {
             for (String command : List.of("yolt grave list", "yolt grave remove " + pos.getX() + " " + pos.getY() + " " + pos.getZ())) {
                 helper.assertTrue(Commands.getParseException(helper.getLevel().getServer().getCommands().getDispatcher()
@@ -335,8 +397,7 @@ public class GraveCommandGameTests {
             int mark = OffsetTestKit.mark(op);
             OffsetTestKit.type(op, "yolt grave list");
             List<String> listed = chat(op, mark);
-            helper.assertTrue(listed.contains("Ghost " + grave.dimension().identifier() + " " + real),
-                    "the op's client wasn't sent the real position: " + listed);
+            helper.assertTrue(listed.contains(line(grave, 0)), "the op's client wasn't sent the real position: " + listed);
 
             mark = OffsetTestKit.mark(op);
             OffsetTestKit.type(op, "yolt grave remove " + real);
@@ -419,8 +480,7 @@ public class GraveCommandGameTests {
             Collection<Grave> all = GraveStore.get(helper.getLevel().getServer()).all();
             helper.assertValueEqual(block.getCommandBlock().getSuccessCount(), all.size(), "the command block's success count");
             String last = block.getCommandBlock().getLastOutput().getString();
-            helper.assertTrue(all.stream().anyMatch(each -> last.endsWith(each.ownerName() + " " + each.dimension().identifier() + " "
-                    + each.pos().getX() + " " + each.pos().getY() + " " + each.pos().getZ())), "the last output names no grave: " + last);
+            helper.assertTrue(all.stream().anyMatch(each -> last.endsWith(line(each))), "the last output names no grave: " + last);
         } finally {
             helper.setBlock(blockAt, Blocks.AIR);
             cleanUp(helper, grave);
@@ -458,6 +518,44 @@ public class GraveCommandGameTests {
         ResolvableProfile profile = ResolvableProfile.createUnresolved("Ghost");
         return new Grave(UUID.randomUUID(), UUID.randomUUID(), "Ghost", profile, dimension, pos,
                 List.of(GraveItems.graveHead(profile), new ItemStack(Items.DIAMOND)), 1L);
+    }
+
+    // Only a record of Ghost's, made at createdAt
+    private static Grave record(ResourceKey<Level> dimension, BlockPos pos, long createdAt, ItemStack... items) {
+        return new Grave(UUID.randomUUID(), UUID.randomUUID(), "Ghost", ResolvableProfile.createUnresolved("Ghost"), dimension, pos,
+                List.of(items), createdAt);
+    }
+
+    // The owner, dimension and real position, as a list line starts
+    private static String at(Grave grave) {
+        BlockPos pos = grave.pos();
+        return grave.ownerName() + " " + grave.dimension().identifier() + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+
+    // The grave's line in the list, for a grave that many whole days old
+    private static String line(Grave grave, long days) {
+        int stacks = grave.items().size();
+        return at(grave) + ", " + (days == 1 ? "1 day" : days + " days") + " old, " + (stacks == 1 ? "1 stack" : stacks + " stacks");
+    }
+
+    // Its line as listed now
+    private static String line(Grave grave) {
+        return line(grave, Math.max(0, System.currentTimeMillis() - grave.createdAt()) / DAY);
+    }
+
+    // Runs the action with only these graves in the store. Every other record is taken out and put back in this tick, so
+    // no other test sees it gone, and nothing the action does can reach another test's graves.
+    private static <T> T withOnly(GameTestHelper helper, List<Grave> graves, Supplier<T> action) {
+        GraveStore store = GraveStore.get(helper.getLevel().getServer());
+        Set<UUID> ours = new HashSet<>();
+        graves.forEach(grave -> ours.add(grave.id()));
+        List<Grave> others = store.all().stream().filter(grave -> !ours.contains(grave.id())).toList();
+        try {
+            others.forEach(grave -> store.remove(grave.id()));
+            return action.get();
+        } finally {
+            others.forEach(store::put);
+        }
     }
 
     private static int count(List<ItemEntity> drops, Predicate<ItemStack> which) {

@@ -11,7 +11,7 @@ console has no player, so `/yolt adminview`, `/status` and the own-skin forms of
 | `/yolt respawncooldown <days>` | Ops, console | Sets `deathLockout.cooldownDays`, for deaths from now on. |
 | `/yolt kill <player>` | Ops, console | Kills a player, online or offline. An offline kill makes a grave and starts the lockout. |
 | `/yolt unkill <player>` | Ops, console | Ends a player's lockout. With `hardcore.curse.enabled` and `hardcore.curse.unkillRefunds` on, it also gives back the max hearts that death took. |
-| `/yolt grave list` | Ops, console | Lists every grave: owner, dimension, position. The positions are real, so with `hide.coordinates` on, remove a listed grave with admin view on or from the console. |
+| `/yolt grave list` | Ops, console | Says how many graves there are, then lists each: owner, dimension, position, age in whole days and how many stacks it holds. The positions are real, so with `hide.coordinates` on, remove a listed grave with admin view on or from the console. |
 | `/yolt grave remove <x> <y> <z>` | Ops, console | Drops a grave's items on the ground and deletes the grave. The drops never despawn. If there is nowhere safe nearby to drop them, it refuses and changes nothing. It uses the command's dimension, so from the console run `execute in <dimension> run yolt grave remove ...`. The grave's chunk must be loaded, so stand near it or `/forceload` it first. |
 | `/yolt adminview` | Ops (a player) | Turns admin view on or off for you. |
 | `/yolt config <key> [value]` | Ops, console | Shows a config key, or sets it in the file and the running server at once. A border key's value can end in `confirm`. Tab-complete lists the keys. |
