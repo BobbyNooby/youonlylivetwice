@@ -13,7 +13,6 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -22,6 +21,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -118,7 +118,7 @@ final class GraveCommands {
     /**
      * Deletes every grave older than the days given, items and head too, or with confirmed false only says which would
      * go. A grave whose owner is locked out stays, and so does one in a dimension that isn't loaded, and the reply names
-     * both. The grave file is saved once, at the end.
+     * both. When the death log can't tell who is locked out, nothing changes. The grave file is saved once, at the end.
      */
     private static int gravePurge(CommandSourceStack source, int days, boolean confirmed) {
         MinecraftServer server = source.getServer();
@@ -127,30 +127,38 @@ final class GraveCommands {
         List<Grave> lockedOut = new ArrayList<>();
         List<Grave> notLoaded = new ArrayList<>();
         // Asked once per owner, since each ask reads the death log
-        Map<UUID, Boolean> locked = new HashMap<>();
-        try {
-            for (Grave grave : GraveStore.get(server).all()) {
-                if (grave.createdAt() >= cutoff) {
-                    continue;
+        Map<UUID, DeathLockout.LockoutStatus> statuses = new HashMap<>();
+        // Every grave is sorted before any goes, so a purge that has to stop part way has changed nothing
+        for (Grave grave : GraveStore.get(server).all()) {
+            if (grave.createdAt() >= cutoff) {
+                continue;
+            }
+            // The head in it is what a revive paper is crafted from, so a guess could delete someone's way back
+            switch (statuses.computeIfAbsent(grave.owner(), owner -> DeathLockout.lockoutStatus(owner, grave.ownerName()))) {
+                case UNKNOWN -> {
+                    return YoltCommands.fail(source,
+                            "Could not purge graves: the death log can't be read to tell who is locked out; see the server log.");
                 }
-                ServerLevel level = server.getLevel(grave.dimension());
-                // The head in it is what a revive paper is crafted from
-                if (locked.computeIfAbsent(grave.owner(), owner -> DeathLockout.refusal(owner, grave.ownerName()) != null)) {
-                    lockedOut.add(grave);
-                } else if (level == null) {
-                    notLoaded.add(grave);
-                } else {
-                    going.add(grave);
-                    if (confirmed) {
-                        Graves.delete(level, grave);
-                        Yolt.LOGGER.info("{} purged {}'s grave at {} {} and deleted {}", source.getTextName(), grave.ownerName(),
-                                grave.dimension().identifier(), grave.pos(), count(grave.items().size(), "stack"));
+                case LOCKED_OUT -> lockedOut.add(grave);
+                case NOT_LOCKED_OUT -> {
+                    if (server.getLevel(grave.dimension()) == null) {
+                        notLoaded.add(grave);
+                    } else {
+                        going.add(grave);
                     }
                 }
             }
-        } finally {
-            // Also after a failure part way, so what went is saved
-            if (confirmed && !going.isEmpty()) {
+        }
+        if (confirmed && !going.isEmpty()) {
+            try {
+                for (Grave grave : going) {
+                    // Loaded, as checked above
+                    Graves.delete(Objects.requireNonNull(server.getLevel(grave.dimension())), grave);
+                    Yolt.LOGGER.info("{} purged {}'s grave at {} {} and deleted {}", source.getTextName(), grave.ownerName(),
+                            grave.dimension().identifier(), grave.pos(), count(grave.items().size(), "stack"));
+                }
+            } finally {
+                // Also after a failure part way, so what went is saved
                 saveAfterPurge(server);
             }
         }

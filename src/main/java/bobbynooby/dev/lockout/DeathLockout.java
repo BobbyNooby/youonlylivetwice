@@ -141,6 +141,37 @@ public final class DeathLockout {
         return Component.literal(grave == null ? locked.text() : locked.text() + "\n" + grave);
     }
 
+    /** What lockoutStatus found. */
+    public enum LockoutStatus {
+        LOCKED_OUT,
+        NOT_LOCKED_OUT,
+        // The lockout is on, but the death store isn't open or couldn't be read
+        UNKNOWN
+    }
+
+    /**
+     * Whether the player is locked out right now, for a caller that must not guess. A login lets the player in when the
+     * death store can't tell; this says UNKNOWN then, and logs why. With the lockout off nobody is locked out.
+     */
+    public static LockoutStatus lockoutStatus(UUID uuid, String name) {
+        if (!enabled()) {
+            return LockoutStatus.NOT_LOCKED_OUT;
+        }
+        DeathStore open = store;
+        if (open == null) {
+            Yolt.LOGGER.error("Death store is closed, could not tell whether {} is locked out", name);
+            return LockoutStatus.UNKNOWN;
+        }
+        try {
+            Optional<DeathLog> log = open.latest(uuid);
+            return log.isPresent() && Cooldown.remainingMillis(log.get(), System.currentTimeMillis()) > 0
+                    ? LockoutStatus.LOCKED_OUT : LockoutStatus.NOT_LOCKED_OUT;
+        } catch (RuntimeException e) {
+            Yolt.LOGGER.error("Could not read the death log of {} to tell whether they are locked out", name, e);
+            return LockoutStatus.UNKNOWN;
+        }
+    }
+
     // The death that keeps the player out, and what they are told about it
     private record LockedOut(DeathLog death, String text) {
     }

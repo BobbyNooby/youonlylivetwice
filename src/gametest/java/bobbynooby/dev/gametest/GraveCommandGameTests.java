@@ -1,5 +1,7 @@
 package bobbynooby.dev.gametest;
 
+import bobbynooby.dev.config.Settings;
+import bobbynooby.dev.config.YoltConfig;
 import bobbynooby.dev.coords.CoordinateOffsets;
 import bobbynooby.dev.graves.Grave;
 import bobbynooby.dev.graves.GraveBlocks;
@@ -9,6 +11,7 @@ import bobbynooby.dev.graves.GraveMenus;
 import bobbynooby.dev.graves.GraveStore;
 import bobbynooby.dev.graves.Graves;
 import bobbynooby.dev.lockout.DeathLockout;
+import bobbynooby.dev.lockout.DeathStore;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.Commands;
@@ -36,7 +39,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.phys.AABB;
+import org.apache.logging.log4j.core.LogEvent;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -53,6 +58,8 @@ import java.util.function.Supplier;
 public class GraveCommandGameTests {
     private static final long DAY = Duration.ofDays(1).toMillis();
     private static final long HOUR = Duration.ofHours(1).toMillis();
+    private static final String PURGE_REFUSED =
+            "Could not purge graves: the death log can't be read to tell who is locked out; see the server log.";
 
     @GameTest
     public void listShowsGrave(GameTestHelper helper) {
@@ -693,6 +700,86 @@ public class GraveCommandGameTests {
         helper.succeed();
     }
 
+    // The lockout is on but its death store isn't open, so the purge can't tell whose grave holds a revive token. A login
+    // would let the player in then; a purge changes nothing, in either form, says so and logs why.
+    @GameTest
+    public void purgeRefusesWhileTheDeathStoreIsNotOpen(GameTestHelper helper) {
+        Grave grave = aged(helper, makeGrave(helper), 40);
+        DeathStore real = DeathLockout.swapStoreForTesting(null);
+        List<String> log;
+        List<String> out = new ArrayList<>();
+        List<Integer> results = new ArrayList<>();
+        int writes = GraveStore.get(helper.getLevel().getServer()).writes();
+        try {
+            log = OfflineGameTests.yoltLog(() -> out.addAll(purgeBothWays(helper, grave, results)));
+        } finally {
+            DeathLockout.swapStoreForTesting(real);
+        }
+        try {
+            helper.assertValueEqual(out, List.of(PURGE_REFUSED, PURGE_REFUSED), "command output");
+            helper.assertValueEqual(results, List.of(0, 0), "command results");
+            helper.assertValueEqual(log.stream().filter(line -> line.contains("locked out")).toList(),
+                    List.of("Death store is closed, could not tell whether Ghost is locked out",
+                            "Death store is closed, could not tell whether Ghost is locked out"), "the purge's log lines");
+            assertUntouched(helper, grave, writes);
+        } finally {
+            cleanUp(helper, grave);
+        }
+        helper.succeed();
+    }
+
+    // The same when the death store is open but every read of it fails
+    @GameTest
+    public void purgeRefusesWhenTheDeathLogCannotBeRead(GameTestHelper helper) throws IOException {
+        Grave grave = aged(helper, makeGrave(helper), 40);
+        List<LogEvent> log;
+        List<String> out = new ArrayList<>();
+        List<Integer> results = new ArrayList<>();
+        int writes = GraveStore.get(helper.getLevel().getServer()).writes();
+        try (LockoutGameTests.OwnStore own = new LockoutGameTests.OwnStore()) {
+            own.store().close();
+            log = OfflineGameTests.yoltEvents(() -> out.addAll(purgeBothWays(helper, grave, results)));
+        }
+        try {
+            helper.assertValueEqual(out, List.of(PURGE_REFUSED, PURGE_REFUSED), "command output");
+            helper.assertValueEqual(results, List.of(0, 0), "command results");
+            List<LogEvent> errors = log.stream().filter(event -> event.getLevel() == org.apache.logging.log4j.Level.ERROR).toList();
+            helper.assertValueEqual(errors.stream().map(event -> event.getMessage().getFormattedMessage()).toList(),
+                    List.of("Could not read the death log of Ghost to tell whether they are locked out",
+                            "Could not read the death log of Ghost to tell whether they are locked out"), "the purge's error lines");
+            helper.assertTrue(errors.stream().allMatch(event -> event.getThrown() != null), "an error line came without its cause");
+            assertUntouched(helper, grave, writes);
+        } finally {
+            cleanUp(helper, grave);
+        }
+        helper.succeed();
+    }
+
+    // With the lockout off nobody is locked out, so a purge needs no death store and goes ahead
+    @GameTest
+    public void purgeWithTheLockoutOffNeedsNoDeathStore(GameTestHelper helper) {
+        Grave grave = aged(helper, makeGrave(helper), 40);
+        YoltConfig config = Settings.get();
+        boolean lockoutBefore = config.deathLockout.enabled;
+        DeathStore real = DeathLockout.swapStoreForTesting(null);
+        List<String> out;
+        try {
+            config.deathLockout.enabled = false;
+            out = withOnly(helper, List.of(grave), () -> run(helper, "yolt grave purge 30 confirm"));
+        } finally {
+            config.deathLockout.enabled = lockoutBefore;
+            DeathLockout.swapStoreForTesting(real);
+        }
+        try {
+            helper.assertValueEqual(out, List.of("Deleted 1 grave older than 30 days with its items: Ghost."), "command output");
+            helper.assertTrue(GraveStore.get(helper.getLevel().getServer()).byId(grave.id()).isEmpty(), "the grave record is still there");
+            helper.assertTrue(helper.getLevel().getBlockState(grave.pos()).isAir(), "the grave head is still there");
+        } finally {
+            cleanUp(helper, grave);
+        }
+        helper.succeed();
+    }
+
     // A grave in a dimension the server doesn't have, as after the datapack that added it went, is skipped and named. Its
     // record stays for when the dimension is back.
     @GameTest
@@ -784,6 +871,25 @@ public class GraveCommandGameTests {
     private static Grave record(ResourceKey<Level> dimension, BlockPos pos, long createdAt, ItemStack... items) {
         return new Grave(UUID.randomUUID(), UUID.randomUUID(), "Ghost", ResolvableProfile.createUnresolved("Ghost"), dimension, pos,
                 List.of(items), createdAt);
+    }
+
+    // The preview, then the purge itself, with only this grave in the store
+    private static List<String> purgeBothWays(GameTestHelper helper, Grave grave, List<Integer> results) {
+        MinecraftServer server = helper.getLevel().getServer();
+        return withOnly(helper, List.of(grave), () -> {
+            List<String> said = new ArrayList<>(CommandGameTests.run(server, "yolt grave purge 30", results::add));
+            said.addAll(CommandGameTests.run(server, "yolt grave purge 30 confirm", results::add));
+            return said;
+        });
+    }
+
+    // The grave is whole, and the grave file wasn't saved for it
+    private static void assertUntouched(GameTestHelper helper, Grave grave, int writes) {
+        GraveStore store = GraveStore.get(helper.getLevel().getServer());
+        helper.assertValueEqual(store.byId(grave.id()).map(stored -> stored.items().size()), Optional.of(3), "stacks in the grave record");
+        helper.assertTrue(GraveBlocks.isOwnHead(helper.getLevel(), grave.pos(), grave), "the grave head went");
+        helper.assertTrue(dropsAt(helper, grave).isEmpty(), "the purge dropped items");
+        helper.assertValueEqual(store.writes(), writes, "grave file saves");
     }
 
     // The grave as if made that many days ago, and an hour, stored in place of the one just made
