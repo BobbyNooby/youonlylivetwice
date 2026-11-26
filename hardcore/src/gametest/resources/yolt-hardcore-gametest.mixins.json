@@ -6,7 +6,8 @@
     "TeleportCountAccessor"
   ],
   "client": [
-    "CorrectionProbeMixin"
+    "CorrectionProbeMixin",
+    "PositionDelayMixin"
   ],
   "injectors": {
     "defaultRequire": 1

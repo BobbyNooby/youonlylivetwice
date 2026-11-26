@@ -48,6 +48,11 @@ public class SlowJumpAloneClientTest implements FabricClientGameTest {
     private static final int CORRECTION_ID = -1;
     // What the test's slowdown part gives the client's player; it gives no one else anything
     private static final double[] SHARE = {0.0};
+    // About half a second each way: a round trip of a little over that, with the server's own tick
+    private static final int LAG_TICKS = 10;
+    // The third tick of the third jump, in the air
+    private static final int STOP_AT = 27;
+    private static final int STOP_FOLLOW = 40;
 
     // How fast the client went across the ground, how high each jump took it, and what it was told and did meanwhile
     private record Run(String name, double pace, List<Double> apexes, List<CorrectionProbe.Taken> taken,
@@ -119,6 +124,7 @@ public class SlowJumpAloneClientTest implements FabricClientGameTest {
                     }
                 }
                 checkCorrections(slowedOn);
+                checkLag(ctx, server, connection, home);
             } finally {
                 server.runOnServer(s -> putBack.run());
             }
@@ -131,33 +137,14 @@ public class SlowJumpAloneClientTest implements FabricClientGameTest {
     private static Run run(ClientGameTestContext ctx, TestDedicatedServerContext server,
                            TestDedicatedServerConnection connection, Vec3 home, String name, double share,
                            boolean jumps, boolean hop) {
-        SHARE[0] = share;
-        Runnable putBack = server.computeOnServer(s -> {
-            ServerPlayer player = connection.getServerPlayer();
-            // A sprint needs food, and hopping burns it
-            player.getFoodData().setFoodLevel(20);
-            player.teleportTo(player.level(), home.x, home.y, home.z, Set.of(), SOUTH, LEVEL, true);
-            return ClientBridge.use(c -> c.slow.jumps = jumps);
-        });
+        Runnable putBack = sendHome(server, connection, home, share, jumps);
         List<Double> apexes = new ArrayList<>();
         List<String> samples = new ArrayList<>();
         Vec3[] from = new Vec3[1];
         Vec3[] to = new Vec3[1];
         List<String> warnings;
         try {
-            // The teleport home is taken before the run, so it can't land in it
-            ClientKit.waitOnServer(server, ClientKit.LONG_TIMEOUT, s -> ((HardcoreTeleportWaitAccessor)
-                            connection.getServerPlayer().connection).yoltHardcoreAwaitingPositionFromClient() == null,
-                    s -> "the server still waits for the client to take the teleport home " + name);
-            ClientKit.waitOnServer(server, ClientKit.LONG_TIMEOUT,
-                    s -> Math.abs(Slowdowns.applied(connection.getServerPlayer()) - share) < SAME,
-                    s -> "the server slows the player by " + Slowdowns.applied(connection.getServerPlayer()) + ", not "
-                            + share + " " + name);
-            ClientKit.waitOnClient(ctx, ClientKit.LONG_TIMEOUT, mc -> Math.abs(speed(mc) - baseSpeed(mc) * (1.0 - share)) < SAME
-                            && mc.player.position().distanceTo(home) < AT_HOME && mc.player.onGround() && still(mc),
-                    mc -> "the client is at " + mc.player.position() + ", moving " + mc.player.getDeltaMovement()
-                            + " at speed " + speed(mc) + ", not standing at " + home + " " + name);
-            ctx.getInput().lookAt(SOUTH, LEVEL);
+            ready(ctx, server, connection, home, name, share);
             ctx.runOnClient(mc -> CorrectionProbe.clear());
             warnings = ClientKit.serverMoves(() -> {
                 ctx.getInput().holdKey(options -> options.keyUp);
@@ -217,6 +204,111 @@ public class SlowJumpAloneClientTest implements FabricClientGameTest {
         List<CorrectionProbe.Taken> taken = ctx.computeOnClient(mc -> CorrectionProbe.taken());
         List<Integer> accepted = ctx.computeOnClient(mc -> CorrectionProbe.accepted());
         return new Run(name, pace, List.copyOf(apexes), taken, accepted, warnings, List.copyOf(samples));
+    }
+
+    // Back home with full food, as fast as the share leaves it, with the switch as asked; returns what puts the switch
+    // back
+    private static Runnable sendHome(TestDedicatedServerContext server, TestDedicatedServerConnection connection, Vec3 home,
+                                     double share, boolean jumps) {
+        SHARE[0] = share;
+        return server.computeOnServer(s -> {
+            ServerPlayer player = connection.getServerPlayer();
+            // A sprint needs food, and hopping burns it
+            player.getFoodData().setFoodLevel(20);
+            player.teleportTo(player.level(), home.x, home.y, home.z, Set.of(), SOUTH, LEVEL, true);
+            return ClientBridge.use(c -> c.slow.jumps = jumps);
+        });
+    }
+
+    // Standing still at home facing south, slowed as the server says, with the teleport home taken
+    private static void ready(ClientGameTestContext ctx, TestDedicatedServerContext server,
+                              TestDedicatedServerConnection connection, Vec3 home, String name, double share) {
+        // The teleport home is taken before the run, so it can't land in it
+        ClientKit.waitOnServer(server, ClientKit.LONG_TIMEOUT, s -> ((HardcoreTeleportWaitAccessor)
+                        connection.getServerPlayer().connection).yoltHardcoreAwaitingPositionFromClient() == null,
+                s -> "the server still waits for the client to take the teleport home " + name);
+        ClientKit.waitOnServer(server, ClientKit.LONG_TIMEOUT,
+                s -> Math.abs(Slowdowns.applied(connection.getServerPlayer()) - share) < SAME,
+                s -> "the server slows the player by " + Slowdowns.applied(connection.getServerPlayer()) + ", not "
+                        + share + " " + name);
+        ClientKit.waitOnClient(ctx, ClientKit.LONG_TIMEOUT, mc -> Math.abs(speed(mc) - baseSpeed(mc) * (1.0 - share)) < SAME
+                        && mc.player.position().distanceTo(home) < AT_HOME && mc.player.onGround() && still(mc),
+                mc -> "the client is at " + mc.player.position() + ", moving " + mc.player.getDeltaMovement()
+                        + " at speed " + speed(mc) + ", not standing at " + home + " " + name);
+        ctx.getInput().lookAt(SOUTH, LEVEL);
+    }
+
+    // How far the client went after it let go of every key, the corrections it took in all and after that, and its
+    // pace each tick from then
+    private record Stop(String name, double drift, int corrections, int afterStop, List<String> samples) {}
+
+    /**
+     * Hopping 40% slower with every position packet LAG_TICKS client ticks late, as on a connection with lag, or with
+     * none: every key let go mid-jump, and how far the client goes from there. The numbers are logged. With lag no more
+     * than one correction reaches the client once it has let go.
+     */
+    private static void checkLag(ClientGameTestContext ctx, TestDedicatedServerContext server,
+                                 TestDedicatedServerConnection connection, Vec3 home) {
+        List<Stop> stops = List.of(
+                stop(ctx, server, connection, home, "hold on, lag 0", true, 0),
+                stop(ctx, server, connection, home, "hold on, lag " + LAG_TICKS, true, LAG_TICKS),
+                stop(ctx, server, connection, home, "hold off, lag " + LAG_TICKS, false, LAG_TICKS));
+        for (Stop stop : stops) {
+            ClientKit.LOGGER.info("Stop mid-jump {}: went {} blocks after letting go, {} corrections taken, {} of them after",
+                    stop.name(), String.format(Locale.ROOT, "%.3f", stop.drift()), stop.corrections(), stop.afterStop());
+        }
+        // Only one correction is ever on its way, so at most one pushes the client on the old way once it has stopped.
+        // With a correction for every move, 10 did here, and held it at the hold's pace for 11 ticks.
+        Stop lagged = stops.get(1);
+        check(lagged.afterStop() <= 1, () -> "with lag the client took " + lagged.afterStop()
+                + " corrections after letting go: " + lagged.samples());
+    }
+
+    private static Stop stop(ClientGameTestContext ctx, TestDedicatedServerContext server,
+                             TestDedicatedServerConnection connection, Vec3 home, String name, boolean jumps, int lag) {
+        Runnable putBack = sendHome(server, connection, home, SLOWED, jumps);
+        List<String> samples = new ArrayList<>();
+        Vec3 from;
+        Vec3 to;
+        int before;
+        try {
+            ready(ctx, server, connection, home, name, SLOWED);
+            ctx.runOnClient(mc -> {
+                CorrectionProbe.clear();
+                PositionDelay.set(lag);
+            });
+            ctx.getInput().holdKey(options -> options.keyUp);
+            ctx.getInput().holdKey(options -> options.keySprint);
+            ctx.getInput().holdKey(options -> options.keyJump);
+            try {
+                ctx.waitTicks(STOP_AT);
+            } finally {
+                ctx.getInput().releaseKey(options -> options.keyUp);
+                ctx.getInput().releaseKey(options -> options.keySprint);
+                ctx.getInput().releaseKey(options -> options.keyJump);
+            }
+            from = ctx.computeOnClient(mc -> mc.player.position());
+            before = ctx.computeOnClient(mc -> CorrectionProbe.taken().size());
+            Vec3 last = from;
+            for (int tick = 1; tick <= STOP_FOLLOW; tick++) {
+                ctx.waitTick();
+                Vec3 now = ctx.computeOnClient(mc -> mc.player.position());
+                boolean ground = ctx.computeOnClient(mc -> mc.player.onGround());
+                samples.add(String.format(Locale.ROOT, "%d:%.3f%s", tick,
+                        now.subtract(last).horizontalDistance() * TICKS_PER_SECOND, ground ? "G" : ""));
+                last = now;
+            }
+            to = last;
+        } finally {
+            ctx.runOnClient(mc -> PositionDelay.set(0));
+            ctx.waitTicks(2);
+            server.runOnServer(s -> putBack.run());
+        }
+        int corrections = ctx.computeOnClient(mc -> CorrectionProbe.taken().size());
+        ClientKit.LOGGER.info("The client's pace in m/s each tick after letting go mid-jump {}, G on the ground: {}", name,
+                samples);
+        return new Stop(name, to.subtract(from).horizontalDistance(), corrections, corrections - before,
+                List.copyOf(samples));
     }
 
     // Every correction the client took kept its place and vertical speed exactly and only slowed it across the ground,
