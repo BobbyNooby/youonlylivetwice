@@ -1300,6 +1300,43 @@ public class GraveDeathGameTests {
         helper.succeed();
     }
 
+    // On an offline-mode server anyone can log in under a locked-out player's name, so the login refusal there leaves
+    // the grave out. The death's kick, which only the player's own connection gets, still names it, and so does the
+    // login refusal on an online-mode server. The test server is in offline mode.
+    @GameTest(environment = LockoutGameTests.LOGIN_CHECK)
+    public void offlineLoginRefusalLeavesTheGraveOut(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        UUID owner = UUID.randomUUID();
+        String name = "Borrowed";
+        NameAndId who = new NameAndId(owner, name);
+        GraveStore store = GraveStore.get(server);
+        BlockPos at = new BlockPos(30000, 70, 30000);
+        List<Grave> made = new ArrayList<>();
+        try {
+            assertDefaultTelling(helper);
+            helper.assertFalse(server.usesAuthentication(), "the test server is in online mode");
+            DeathLockout.recordDeath(owner, name);
+            long died = DeathLockout.newestDeath(owner).deathTimeMillis();
+            putRecord(store, made, owner, name, Level.OVERWORLD, at, GlobalPos.of(Level.NETHER, at), died);
+            String told = "Your grave is at 30000, 70, 30000 in the Overworld.";
+            helper.assertValueEqual(refusalGraveLine(helper, server, owner, name), Optional.of(told),
+                    "the kick's grave line");
+
+            Component offline = LockoutGameTests.loginRefusal(server, who);
+            helper.assertTrue(LockoutGameTests.refusedForLockout(offline)
+                            && offline.getString().split("\n", -1).length == 2,
+                    "offline login refusal: " + (offline == null ? null : offline.getString()));
+            Component online = LockoutGameTests.onlineLoginRefusal(server, who);
+            helper.assertTrue(online != null && online.getString().endsWith("\n" + told),
+                    "online login refusal: " + (online == null ? null : online.getString()));
+            helper.assertFalse(server.usesAuthentication(), "the server was left in online mode");
+        } finally {
+            made.forEach(grave -> store.remove(grave.id()));
+            DeathLockout.revive(owner, name, "console");
+        }
+        helper.succeed();
+    }
+
     // An owner killed while away is told in chat at the respawn once they are back, as after an online death: here a
     // body killed with the lockout off. Always tells, since the grave is where the body stood. The whole test runs in
     // one tick, and both switches go back in it.
@@ -1783,7 +1820,7 @@ public class GraveDeathGameTests {
         return grave;
     }
 
-    // The grave line of the refusal the owner gets now, the kick's text too
+    // The grave line of the death kick's text for the owner now, which an online-mode server's login refusal shows too
     private static Optional<String> refusalGraveLine(GameTestHelper helper, MinecraftServer server, UUID owner, String name) {
         Component refusal = DeathLockout.refusal(server, owner, name);
         helper.assertTrue(refusal != null, name + " is not locked out");

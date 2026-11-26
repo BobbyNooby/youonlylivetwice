@@ -1179,6 +1179,18 @@ public class LockoutGameTests {
         return server.getPlayerList().canPlayerLogin(ADDRESS, who);
     }
 
+    // The same check on an online-mode server, where only the account's owner can log in under its name. The test
+    // server is in offline mode, so the switch goes back in the same call.
+    static Component onlineLoginRefusal(MinecraftServer server, NameAndId who) {
+        boolean before = server.usesAuthentication();
+        server.setUsesAuthentication(true);
+        try {
+            return loginRefusal(server, who);
+        } finally {
+            server.setUsesAuthentication(before);
+        }
+    }
+
     // The translation key of one of vanilla's refusals, or the text of any other
     static String refusalKey(Component refusal) {
         if (refusal != null && refusal.getContents() instanceof TranslatableContents translatable) {

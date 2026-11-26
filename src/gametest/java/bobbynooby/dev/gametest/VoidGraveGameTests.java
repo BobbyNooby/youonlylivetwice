@@ -941,8 +941,8 @@ public class VoidGraveGameTests {
         });
     }
 
-    // A void death's grave goes to land far from where the player died, so the login refusal says where it is. A grave
-    // where its owner died says nothing, since the default only tells when the grave went far.
+    // A void death's grave goes to land far from where the player died, so an online-mode server's login refusal says
+    // where it is. A grave where its owner died says nothing, since the default only tells when the grave went far.
     @GameTest(environment = LockoutGameTests.LOGIN_CHECK, skyAccess = true)
     public void refusalNamesGraveWhenMovedFar(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -962,7 +962,7 @@ public class VoidGraveGameTests {
             BlockPos farGrave = onlyGrave(helper, level, far.id()).pos();
             helper.assertFalse(sameColumn(farGrave, shaft), "grave in the shaft at " + farGrave);
             // The wait in the middle line is CooldownTest's
-            String farText = loginRefusalText(server, far);
+            String farText = onlineLoginRefusalText(server, far);
             String[] farLines = farText.split("\n", -1);
             helper.assertTrue(farLines.length == 3 && farLines[0].equals("You died: Killed while away")
                             && farLines[1].startsWith("Try again in ") && farLines[2].equals("Your grave is at " + farGrave.getX() + ", "
@@ -970,7 +970,7 @@ public class VoidGraveGameTests {
                     "far grave's login refusal: " + farText);
             BlockPos nearGrave = onlyGrave(helper, level, near.id()).pos();
             helper.assertValueEqual(nearGrave, helper.absolutePos(new BlockPos(1, 0, 1)), "near grave's spot");
-            String nearText = loginRefusalText(server, near);
+            String nearText = onlineLoginRefusalText(server, near);
             helper.assertTrue(nearText.startsWith("You died: Killed while away\nTry again in ") && !nearText.contains("Your grave"),
                     "near grave's login refusal: " + nearText);
         } finally {
@@ -1253,8 +1253,8 @@ public class VoidGraveGameTests {
         helper.succeed();
     }
 
-    private static String loginRefusalText(MinecraftServer server, NameAndId who) {
-        Component refusal = LockoutGameTests.loginRefusal(server, who);
+    private static String onlineLoginRefusalText(MinecraftServer server, NameAndId who) {
+        Component refusal = LockoutGameTests.onlineLoginRefusal(server, who);
         return refusal == null ? "" : refusal.getString();
     }
 

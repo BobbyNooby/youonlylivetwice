@@ -30,7 +30,7 @@ public abstract class PlayerListLoginMixin {
         if (!Settings.active() || (cir.getReturnValue() != null && !isServerFull(cir.getReturnValue()))) {
             return;
         }
-        Component refusal = DeathLockout.refusal(server, nameAndId.id(), nameAndId.name());
+        Component refusal = DeathLockout.loginRefusal(server, nameAndId.id(), nameAndId.name());
         if (refusal != null) {
             cir.setReturnValue(refusal);
         } else if (cir.getReturnValue() != null && PlayerCount.hides()) {

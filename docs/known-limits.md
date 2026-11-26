@@ -5,8 +5,8 @@
 - **Admins lose F3 hitboxes and chunk borders** (F3+B, F3+G) unless admin view is on.
 - **Ops are locked out like everyone else.** The console can `/yolt unkill` them.
 - **Offline-mode servers.** A lockout can't hold against a name change, since an offline player's id comes from their
-  name. Anyone can also connect under a locked-out player's name, and the login refusal can show them where that
-  player's grave is.
+  name. Anyone can also connect under a locked-out player's name and see how that player died and how long is left.
+  The login refusal there never says where the grave is: only the kick at the death does.
 - **Adventure mode.** When the server's default game mode is adventure, vanilla puts players right on the world spawn,
   so random spawn doesn't run.
 - **Beds and anchors** set no respawn point with `noBedRespawn` on. `/spawnpoint` still works as in vanilla.

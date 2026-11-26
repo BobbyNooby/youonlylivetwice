@@ -11,6 +11,9 @@ Try again in 1 week.
 The words are `messages.lockoutDied`, `messages.lockoutDiedPlain` and `messages.lockoutWait`, see
 [`messages`](config.md#messages).
 
+- The kick can also say where your grave is ([`graves.tellLocation`](graves.md)), and so can the login screen on an
+  online-mode server. On an offline-mode server anyone can log in under your name, so the login screen leaves the
+  grave out.
 - Each death keeps the cooldown it was recorded with. Changing `cooldownDays` only affects deaths from then on. Use
   `/yolt unkill` to end a lockout early.
 - With a cooldown of 0 there is no wait and no kick.

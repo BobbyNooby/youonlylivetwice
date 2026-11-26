@@ -548,8 +548,9 @@ public class CoordinateOffsetCommandGameTests {
         helper.succeed();
     }
 
-    // The refusal goes out before any frame, so it names only the dimension. Read from a real login check, made once the
-    // dead player has gone, before the kick their death queued.
+    // The refusal goes out before any frame, so it names only the dimension. Read from a real login check, as an
+    // online-mode server makes it (an offline one never names the grave there), once the dead player has gone, before
+    // the kick their death queued.
     @GameTest(environment = GRAVE_NOTICE)
     public void loginRefusalOmitsXAndZ(GameTestHelper helper) {
         YoltConfig config = Settings.get();
@@ -571,7 +572,7 @@ public class CoordinateOffsetCommandGameTests {
             online = false;
             MinecraftServer server = helper.getLevel().getServer();
             NameAndId who = player.nameAndId();
-            Component refusal = OffsetTestKit.withCoordinates(() -> LockoutGameTests.loginRefusal(server, who));
+            Component refusal = OffsetTestKit.withCoordinates(() -> LockoutGameTests.onlineLoginRefusal(server, who));
             helper.assertTrue(refusal != null && refusal.getString().endsWith("\nYour grave is in the Overworld."),
                     "login refusal: " + (refusal == null ? null : refusal.getString()));
         } finally {

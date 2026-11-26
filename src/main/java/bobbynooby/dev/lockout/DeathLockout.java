@@ -121,8 +121,16 @@ public final class DeathLockout {
     }
 
     /**
-     * The same, and where that death's grave is when graves.tellLocation says to tell them: what the login refusal and
-     * the death's kick say. Only the dead player sees either.
+     * What the login refusal says. The grave line only comes on a server that checks accounts: on an offline-mode one
+     * anyone can log in under the dead player's name.
+     */
+    public static @Nullable Component loginRefusal(MinecraftServer server, UUID uuid, String name) {
+        return server.usesAuthentication() ? refusal(server, uuid, name) : refusal(uuid, name);
+    }
+
+    /**
+     * The same, and where that death's grave is when graves.tellLocation says to tell them: what the death's kick says,
+     * which only the dead player's own connection gets.
      */
     public static @Nullable Component refusal(MinecraftServer server, UUID uuid, String name) {
         LockedOut locked = lockedOut(uuid, name);
@@ -172,8 +180,8 @@ public final class DeathLockout {
         kickLater(player);
     }
 
-    // Kicks with the login refusal's text. Checked again when it runs: a revive in the same tick, or a cooldown of 0
-    // days, leaves nothing to keep the player out for.
+    // Kicks with the lockout's text and the grave line. Checked again when it runs: a revive in the same tick, or a
+    // cooldown of 0 days, leaves nothing to keep the player out for.
     private static void kickLater(ServerPlayer player) {
         UUID uuid = player.getUUID();
         MinecraftServer server = player.level().getServer();
