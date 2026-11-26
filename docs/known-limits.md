@@ -6,7 +6,10 @@
 - **Ops are locked out like everyone else.** The console can `/yolt unkill` them.
 - **Offline-mode servers.** A lockout can't hold against a name change, since an offline player's id comes from their
   name. Anyone can also connect under a locked-out player's name and see how that player died and how long is left.
-  The login refusal there never says where the grave is: only the kick at the death does.
+  The login refusal there never says where the grave is. The kick at the death does, and so does the kick when a death
+  lands while the player is still joining (a body killed while its owner's spawn area loads), which goes to whoever
+  joined under that name. A server behind a proxy that checks accounts itself, such as Velocity or BungeeCord, runs
+  with `online-mode=false`, so its login refusal leaves the grave out too, as on any offline-mode server.
 - **Adventure mode.** When the server's default game mode is adventure, vanilla puts players right on the world spawn,
   so random spawn doesn't run.
 - **Beds and anchors** set no respawn point with `noBedRespawn` on. `/spawnpoint` still works as in vanilla.

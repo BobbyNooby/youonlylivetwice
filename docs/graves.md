@@ -36,8 +36,11 @@ Where the grave goes:
 `graves.tellLocation` says whether you are told where your grave is: `never`, `whenMoved` (the default: only when it
 is more than `graves.tellLocationDistance` blocks, default 16, from where you died, or in another dimension) or
 `always`. You are told in the lockout kick and the login screen, or in chat after you respawn if the death kicked
-nobody. Only you are told: on an offline-mode server, where anyone can log in under your name, the login screen
-leaves the grave out. The words are `messages.graveAt` and `messages.graveIn`, see [`messages`](config.md#messages).
+nobody. Nobody else is told, but on an offline-mode server anyone can log in under your name, so the login screen
+there leaves the grave out. So does a server behind a proxy that checks accounts itself, such as Velocity or
+BungeeCord, since it runs with `online-mode=false`. The kick when your death lands while you are still joining names
+the grave on any server, so on an offline-mode server whoever joined under your name sees it. The words are
+`messages.graveAt` and `messages.graveIn`, see [`messages`](config.md#messages).
 
 With `graves.enabled` off, deaths drop items the vanilla way. A death while you're offline (your body's, or `/yolt
 kill`) drops them where a grave's items would be safe instead, and they never despawn, since you aren't there to pick
