@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.UserWhiteListEntry;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
@@ -37,8 +38,10 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Two real clients on one real server, for scripts/client-tests.sh --pair. Each client runs in a JVM and a game folder of
@@ -52,7 +55,10 @@ public final class Pair {
     static final String FOLLOWER = "follower";
     // The leader's first wait for the follower covers the follower's Gradle run and its client starting up
     static final Duration JOIN = Duration.ofMinutes(5);
-    static final Duration STEP = Duration.ofMinutes(2);
+    // A wait for the other side's step is longer than a wait for what this client sees, so the side that is stuck is
+    // the first to fail, with its own reason
+    static final Duration STEP = Duration.ofMinutes(3);
+    static final Duration WAIT = Duration.ofMinutes(1);
     // The script writes this when one side's run ends badly, so the other stops too
     private static final String ABORT = "abort";
     private static final String FAILED = "failed";
@@ -179,14 +185,22 @@ public final class Pair {
      */
     static void waitFor(ClientGameTestContext ctx, Duration timeout, Predicate<Minecraft> condition,
                         Function<Minecraft, String> failure) {
+        repeat(ctx, timeout, () -> ctx.computeOnClient(condition::test), () -> ctx.computeOnClient(failure::apply));
+    }
+
+    /**
+     * The same for something this client does on its way, such as aiming and swinging: the action runs once a tick, on
+     * the test thread, until it says it is done.
+     */
+    static void repeat(ClientGameTestContext ctx, Duration timeout, BooleanSupplier action, Supplier<String> failure) {
         long end = System.nanoTime() + timeout.toNanos();
-        while (!ctx.computeOnClient(condition::test)) {
+        while (!action.getAsBoolean()) {
             checkOther();
             if (System.nanoTime() > end) {
                 String why;
                 // Reading what was wrong can fail too, and the timeout is still what to report
                 try {
-                    why = ctx.computeOnClient(failure::apply);
+                    why = failure.get();
                 } catch (RuntimeException | Error e) {
                     why = "(reading why failed: " + e + ")";
                 }
@@ -309,7 +323,7 @@ public final class Pair {
         ctx.setScreen(TitleScreen::new);
         ctx.runOnClient(mc -> ConnectScreen.startConnecting(mc.gui.screen(), mc, ServerAddress.parseString(address),
                 new ServerData("Pair", address, ServerData.Type.OTHER), false, null));
-        waitFor(ctx, STEP, mc -> mc.player != null && mc.level != null && mc.gui.screen() == null,
+        waitFor(ctx, WAIT, mc -> mc.player != null && mc.level != null && mc.gui.screen() == null,
                 mc -> "the client never got into the world at " + address + ": it is on " + screenName(mc));
         // Join toasts (offline chat warning, social tutorial) would cover the top right of every screenshot
         ctx.runOnClient(mc -> mc.gui.toastManager().clear());
@@ -374,7 +388,7 @@ public final class Pair {
      * come and every section is built, so a screenshot after a move shows the world rather than the sky.
      */
     static void waitForChunks(ClientGameTestContext ctx) {
-        waitFor(ctx, STEP, mc -> chunksLoaded(mc) && mc.levelRenderer.hasRenderedAllSections(),
+        waitFor(ctx, WAIT, mc -> chunksLoaded(mc) && mc.levelRenderer.hasRenderedAllSections(),
                 mc -> "the client's world around " + mc.player.blockPosition().toShortString() + " never finished loading");
     }
 
@@ -389,6 +403,32 @@ public final class Pair {
             }
         }
         return true;
+    }
+
+    static void lookAt(ClientGameTestContext ctx, UUID entity) {
+        Vec3 target = ctx.computeOnClient(mc -> {
+            Entity found = mc.level.getEntity(entity);
+            if (found == null) {
+                throw new AssertionError("the client has no entity " + entity + " to look at");
+            }
+            return found.getBoundingBox().getCenter();
+        });
+        lookAt(ctx, target);
+    }
+
+    static void lookAt(ClientGameTestContext ctx, BlockPos block) {
+        lookAt(ctx, Vec3.atCenterOf(block));
+    }
+
+    // Turns the camera the way the mouse would
+    static void lookAt(ClientGameTestContext ctx, Vec3 target) {
+        float[] angles = ctx.computeOnClient(mc -> {
+            Vec3 to = target.subtract(mc.player.getEyePosition());
+            double flat = Math.sqrt(to.x * to.x + to.z * to.z);
+            return new float[] {(float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90.0F,
+                    (float) -Math.toDegrees(Math.atan2(to.y, flat))};
+        });
+        ctx.getInput().lookAt(angles[0], angles[1]);
     }
 
     /** Whether this client stands in the column the server put it in. */

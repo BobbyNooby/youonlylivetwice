@@ -71,7 +71,7 @@ public class PairChatClientTest implements FabricClientGameTest {
     private static void listen(ClientGameTestContext ctx) {
         UUID speaker = Pair.id(Pair.leaderName());
         BlockPos near = Pair.spot(Pair.await(ctx, "chat.near"));
-        Pair.waitFor(ctx, Pair.STEP, mc -> Pair.standsAt(mc, near) && mc.level.getEntity(speaker) instanceof Entity a
+        Pair.waitFor(ctx, Pair.WAIT, mc -> Pair.standsAt(mc, near) && mc.level.getEntity(speaker) instanceof Entity a
                         && a.distanceTo(mc.player) < RADIUS,
                 mc -> "B stands at " + mc.player.blockPosition().toShortString() + " and "
                         + (mc.level.getEntity(speaker) == null ? "has no A in its world" : "has A "
@@ -82,19 +82,19 @@ public class PairChatClientTest implements FabricClientGameTest {
         int mark = ChatStoryClientTest.chatLogEnd(ctx);
         Pair.signal("chat.listening-near");
         Pair.await(ctx, "chat.said-near");
-        Pair.waitFor(ctx, Pair.STEP, mc -> ChatStoryClientTest.chatLogHas(mc, mark, NEAR_LINE),
+        Pair.waitFor(ctx, Pair.WAIT, mc -> ChatStoryClientTest.chatLogHas(mc, mark, NEAR_LINE),
                 mc -> "B never got A's line \"" + NEAR_LINE + "\" from " + NEAR_BLOCKS + " blocks away");
         screenshotWithChatOpen(ctx, "chat-near");
         Pair.signal("chat.heard-near");
 
         BlockPos far = Pair.spot(Pair.await(ctx, "chat.far"));
-        Pair.waitFor(ctx, Pair.STEP, mc -> Pair.standsAt(mc, far),
+        Pair.waitFor(ctx, Pair.WAIT, mc -> Pair.standsAt(mc, far),
                 mc -> "B stands at " + mc.player.blockPosition().toShortString() + ", not at " + far.toShortString());
         Pair.waitForChunks(ctx);
         int farMark = ChatStoryClientTest.chatLogEnd(ctx);
         Pair.signal("chat.listening-far");
         BlockPos further = Pair.spot(Pair.await(ctx, "chat.said-far"));
-        Pair.waitFor(ctx, Pair.STEP, mc -> Pair.standsAt(mc, further),
+        Pair.waitFor(ctx, Pair.WAIT, mc -> Pair.standsAt(mc, further),
                 mc -> "B never got moved on to " + further.toShortString());
         if (ChatStoryClientTest.chatLogHas(ctx, farMark, FAR_LINE)) {
             throw new AssertionError("B got A's line \"" + FAR_LINE + "\" from " + FAR_BLOCKS + " blocks away");
@@ -112,7 +112,7 @@ public class PairChatClientTest implements FabricClientGameTest {
         ctx.getInput().typeChars(line);
         ctx.getInput().pressKey(InputConstants.KEY_RETURN);
         ctx.waitForScreen(null);
-        Pair.waitFor(ctx, Pair.STEP, mc -> ChatStoryClientTest.chatLogHas(mc, mark, line),
+        Pair.waitFor(ctx, Pair.WAIT, mc -> ChatStoryClientTest.chatLogHas(mc, mark, line),
                 mc -> "A's own line \"" + line + "\" never came back to it");
     }
 
