@@ -3,7 +3,9 @@ package bobbynooby.dev.elytra.client;
 import bobbynooby.dev.elytra.ClientBridge;
 import bobbynooby.dev.elytra.ElytraSettings;
 import bobbynooby.dev.elytra.YoltElytra;
+import bobbynooby.dev.elytra.gametest.mixin.TeleportCountAccessor;
 import bobbynooby.dev.elytra.mixin.FireworkRocketInvoker;
+import bobbynooby.dev.elytra.mixin.TeleportWaitAccessor;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerConnection;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
@@ -27,12 +29,14 @@ import net.minecraft.world.phys.Vec3;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.config.Property;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -86,6 +90,23 @@ final class ClientKit {
     private static final int HOLD_TICKS = 20;
     // An attached rocket sits on the player, who may have moved since its last tick
     private static final double ROCKET_REACH = 8.0;
+    // The speed cap as shipped, and how far over it, in horizontal m/s, the client may be and still count as held to it
+    private static final double CAP = ElytraSettings.DEFAULTS.speedCap();
+    private static final double HELD = CAP + 0.5;
+    // Measured on this test's server, where a round trip takes a tick or two: one rocket from a slow glide took the
+    // client past HELD for 2 ticks, then the first correction set it to the cap. Three times that leaves room for lag
+    // and still fails a cap that lets the client fly on past it.
+    private static final int BACK_WITHIN = 6;
+    // How long the client must stay held once it is back at the cap
+    private static final int HOLD_TICKS_AFTER = 40;
+    // A dive this steep for this long, from this high, goes past 30 m/s across the ground once pulled level with no cap
+    private static final int DIVE_HEIGHT = 200;
+    private static final float STEEP = 70.0F;
+    private static final int DIVE_TICKS = 100;
+    // A late correction sets 20 m/s on a player standing still; ground friction stops them within about 2.2 blocks
+    private static final double SLIDE_MAX = 3.0;
+    private static final int SLIDE_TICKS = 20;
+    private static final double SAME = 1.0E-6;
 
     // Not the mod's own logger, whose lines a test reads
     static final org.slf4j.Logger LOGGER = LoggerFactory.getLogger("YOLT Elytra client tests");
@@ -198,6 +219,221 @@ final class ClientKit {
         } finally {
             server.runOnServer(s -> shipped.run());
         }
+    }
+
+    /**
+     * The speed cap as shipped, with a real client: a rocket fired from a slow level glide, then a steep dive pulled
+     * level with no rocket. Either way the client's speed across the ground is back at the cap within BACK_WITHIN ticks
+     * of first going past it, and stays there for HOLD_TICKS_AFTER more. Each correction the client takes keeps its
+     * place and its vertical speed exactly and sets its speed across the ground to the cap, the client glides on
+     * throughout, and it answers each one with an accept of the correction's id, which the server drops: it never waits
+     * for one, logs nothing about the moves, and sends no teleport but the test's own.
+     */
+    static void checkCap(ClientGameTestContext ctx, TestServerContext server, TestServerConnection connection, Vec3 home,
+                         String shot) {
+        server.runOnServer(s -> {
+            ServerPlayer player = connection.getServerPlayer();
+            player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
+            player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.FIREWORK_ROCKET, ROCKETS));
+        });
+        waitForRockets(ctx, ROCKETS, "before the capped glide");
+        int teleports = server.computeOnServer(s -> teleportCount(connection.getServerPlayer()));
+        List<String> heard = serverMoves(() -> {
+            startGlide(ctx, server, connection, home, HIGH, LEVEL);
+            waitOnClient(ctx, LONG_TIMEOUT, mc -> gravityIs(mc, true), mc -> gravity(mc) + " while it glides");
+            waitOnServer(server, LONG_TIMEOUT, s -> !YoltElytra.pastCutoff(connection.getServerPlayer()),
+                    s -> "the server sees the client past the cap before the rocket");
+            ctx.runOnClient(mc -> CorrectionProbe.clear());
+            ctx.getInput().pressKey(options -> options.keyUse);
+            Held rocket = followHeld(ctx, "after a rocket");
+            check(rocket.pastAt() >= 0, () -> "the rocket never took the client past " + HELD + " m/s, so the cap wasn't "
+                    + "tried: " + rocket.samples());
+            thirdPersonShot(ctx, shot);
+            land(ctx, server, connection, home);
+
+            server.runOnServer(s -> connection.getServerPlayer().setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY));
+            startGlide(ctx, server, connection, home, DIVE_HEIGHT, STEEP);
+            ctx.waitTicks(DIVE_TICKS);
+            check(ctx.computeOnClient(mc -> mc.player.isFallFlying()), () -> "the client stopped gliding in the dive, at "
+                    + ctx.computeOnClient(mc -> mc.player.position()));
+            ctx.runOnClient(mc -> {
+                CorrectionProbe.clear();
+                mc.player.setXRot(LEVEL);
+                mc.player.xRotO = LEVEL;
+            });
+            followHeld(ctx, "after a dive pulled level");
+            land(ctx, server, connection, home);
+        });
+        check(heard.isEmpty(), () -> "the server said this about the client's moves: " + heard);
+        // A glide's start and its landing are a teleport each, and both glides made two
+        int after = server.computeOnServer(s -> teleportCount(connection.getServerPlayer()));
+        check(after == teleports + 4, () -> "the server's teleport count went from " + teleports + " to " + after
+                + ", not by the test's own 4");
+        check(server.computeOnServer(s -> s.getPlayerList().getPlayer(connection.getServerPlayer().getUUID()) != null),
+                () -> "the client is no longer on the server");
+    }
+
+    // The fastest the client went across the ground, the first tick it was past HELD (-1 for never), and each tick's
+    // speeds, G while it glides
+    private record Held(double top, int pastAt, List<String> samples) {}
+
+    // The client followed tick by tick after a push past the cap, with what the corrections it took did
+    private static Held followHeld(ClientGameTestContext ctx, String when) {
+        List<String> samples = new ArrayList<>();
+        List<Double> speeds = new ArrayList<>();
+        int pastAt = -1;
+        int backAt = -1;
+        double top = 0.0;
+        int ticks = BACK_WITHIN + HOLD_TICKS_AFTER + 20;
+        for (int tick = 1; tick <= ticks; tick++) {
+            ctx.waitTick();
+            double speed = ctx.computeOnClient(ClientKit::speed);
+            boolean gliding = ctx.computeOnClient(mc -> mc.player.isFallFlying());
+            double vertical = ctx.computeOnClient(mc -> mc.player.getDeltaMovement().y * TICKS_PER_SECOND);
+            samples.add(String.format(Locale.ROOT, "%d:%.2f/%.2f%s", tick, speed, vertical, gliding ? "G" : ""));
+            speeds.add(speed);
+            top = Math.max(top, speed);
+            int now = tick;
+            check(gliding, () -> "the client stopped gliding " + now + " ticks " + when + ": " + samples);
+            if (speed > HELD && pastAt < 0) {
+                pastAt = tick;
+            } else if (speed <= HELD && pastAt >= 0 && backAt < 0) {
+                backAt = tick;
+            }
+        }
+        LOGGER.info("The client's speed across the ground and vertical speed in m/s each tick {}, G while it glides: {}",
+                when, samples);
+        int past = pastAt;
+        int back = backAt;
+        if (past >= 0) {
+            check(back >= 0 && back - past <= BACK_WITHIN, () -> "the client went past " + HELD + " m/s " + when
+                    + " on tick " + past + " and was back on tick " + back + ", not within " + BACK_WITHIN + ": " + samples);
+        }
+        int heldFrom = past >= 0 ? back : 1;
+        for (int tick = heldFrom; tick <= heldFrom + HOLD_TICKS_AFTER; tick++) {
+            int at = tick;
+            check(speeds.get(tick - 1) <= HELD, () -> "the client was at " + speeds.get(at - 1) + " m/s " + when + " on tick "
+                    + at + ", past " + HELD + " after the cap held it on tick " + heldFrom + ": " + samples);
+        }
+        checkCorrections(ctx, when);
+        return new Held(top, past, List.copyOf(samples));
+    }
+
+    // Every correction the client took kept its place and vertical speed exactly and set its speed across the ground to
+    // the cap, and the client answered each with an accept of its id
+    private static void checkCorrections(ClientGameTestContext ctx, String when) {
+        List<CorrectionProbe.Taken> taken = ctx.computeOnClient(mc -> CorrectionProbe.taken());
+        List<Integer> accepted = ctx.computeOnClient(mc -> CorrectionProbe.accepted());
+        List<CorrectionProbe.Taken> corrections = taken.stream()
+                .filter(packet -> packet.id() == Integer.MAX_VALUE).toList();
+        LOGGER.info("Corrections the client took {}: {}", when, corrections.stream().map(t -> String.format(Locale.ROOT,
+                "%.2f->%.2f m/s across, %.3f->%.3f m/s up", t.movementBefore().horizontalDistance() * TICKS_PER_SECOND,
+                t.movementAfter().horizontalDistance() * TICKS_PER_SECOND, t.movementBefore().y * TICKS_PER_SECOND,
+                t.movementAfter().y * TICKS_PER_SECOND)).toList());
+        check(!corrections.isEmpty(), () -> "the client took no correction " + when + ": " + taken);
+        check(corrections.size() == taken.size(), () -> "the client took a teleport " + when + ": " + taken);
+        for (CorrectionProbe.Taken correction : corrections) {
+            check(correction.placeAfter().equals(correction.placeBefore()), () -> "a correction moved the client " + when
+                    + ": " + correction);
+            check(correction.movementAfter().y == correction.movementBefore().y, () -> "a correction changed the client's "
+                    + "vertical speed " + when + ": " + correction);
+            check(Math.abs(correction.movementAfter().horizontalDistance() * TICKS_PER_SECOND - CAP) < SAME,
+                    () -> "a correction didn't set the client's speed across the ground to the cap " + when + ": "
+                            + correction);
+        }
+        check(accepted.equals(Collections.nCopies(corrections.size(), Integer.MAX_VALUE)), () -> "the client answered "
+                + corrections.size() + " corrections " + when + " with the accepts " + accepted);
+    }
+
+    /**
+     * Corrections reach a client a round trip after the server decided on them. One that finds the player standing,
+     * the glide over, sets their speed across the ground once: they keep their place as it lands, slide a little and
+     * stop, as after a landing, and don't start gliding. One sent just before a teleport is undone by it: the client
+     * ends where the teleport put it, standing still, and the server takes the teleport's own accept.
+     */
+    static void checkLateCorrections(ClientGameTestContext ctx, TestServerContext server, TestServerConnection connection,
+                                     Vec3 home) {
+        land(ctx, server, connection, home);
+        // The landing's own teleport, which a client already standing takes after the wait above, is in and accepted
+        waitOnServer(server, LONG_TIMEOUT, s -> waitingAt(connection.getServerPlayer()) == null,
+                s -> "the server still waits for the landing's teleport");
+        ctx.waitTicks(2);
+        Vec3 standing = ctx.computeOnClient(mc -> mc.player.position());
+        float health = ctx.computeOnClient(mc -> mc.player.getHealth());
+        ctx.runOnClient(mc -> CorrectionProbe.clear());
+        server.runOnServer(s -> connection.getServerPlayer().connection.send(
+                ClientBridge.correction(new Vec3(0.0, 0.0, -CAP / TICKS_PER_SECOND))));
+        waitOnClient(ctx, LONG_TIMEOUT, mc -> !CorrectionProbe.taken().isEmpty(),
+                mc -> "the client never took the late correction");
+        List<CorrectionProbe.Taken> taken = ctx.computeOnClient(mc -> CorrectionProbe.taken());
+        check(taken.size() == 1 && taken.getFirst().id() == Integer.MAX_VALUE,
+                () -> "the client took " + taken + ", not the late correction alone");
+        CorrectionProbe.Taken late = taken.getFirst();
+        check(late.placeAfter().equals(late.placeBefore()) && late.movementAfter().y == late.movementBefore().y,
+                () -> "the late correction moved the client or changed its vertical speed: " + late);
+        ctx.waitTicks(SLIDE_TICKS);
+        Vec3 slid = ctx.computeOnClient(mc -> mc.player.position());
+        double slide = slid.subtract(standing).horizontalDistance();
+        LOGGER.info("A late correction of {} m/s slid the standing client {} blocks", CAP, slide);
+        check(slide > 0.0 && slide < SLIDE_MAX, () -> "a late correction slid the client " + slide + " blocks, from "
+                + standing + " to " + slid);
+        check(ctx.computeOnClient(mc -> mc.player.onGround() && !mc.player.isFallFlying()
+                        && mc.player.getDeltaMovement().horizontalDistance() < SAME),
+                () -> "the client isn't standing still after a late correction: "
+                        + ctx.computeOnClient(mc -> mc.player.getDeltaMovement()));
+        check(ctx.computeOnClient(mc -> mc.player.getHealth()) == health, () -> "a late correction hurt the client");
+
+        int teleports = server.computeOnServer(s -> teleportCount(connection.getServerPlayer()));
+        ctx.runOnClient(mc -> CorrectionProbe.clear());
+        server.runOnServer(s -> {
+            ServerPlayer player = connection.getServerPlayer();
+            player.connection.send(ClientBridge.correction(new Vec3(CAP / TICKS_PER_SECOND, 0.0, 0.0)));
+            player.teleportTo(player.level(), home.x, home.y, home.z, Set.of(), NORTH, LEVEL, true);
+        });
+        waitOnServer(server, LONG_TIMEOUT, s -> waitingAt(connection.getServerPlayer()) == null
+                        && teleportCount(connection.getServerPlayer()) == teleports + 1,
+                s -> "the server still waits for the teleport, or sent " + (teleportCount(connection.getServerPlayer())
+                        - teleports) + " teleports, not 1");
+        ctx.waitTicks(SLIDE_TICKS);
+        List<Integer> ids = ctx.computeOnClient(mc -> CorrectionProbe.taken().stream().map(CorrectionProbe.Taken::id).toList());
+        check(ids.equals(List.of(Integer.MAX_VALUE, teleports + 1)), () -> "the client took " + ids
+                + ", not the correction and then the teleport");
+        Vec3 at = ctx.computeOnClient(mc -> mc.player.position());
+        check(at.subtract(home).horizontalDistance() < SAME, () -> "the client is at " + at + " after a correction "
+                + "followed by a teleport to " + home);
+    }
+
+    private static Vec3 waitingAt(ServerPlayer player) {
+        return ((TeleportWaitAccessor) player.connection).yoltElytraAwaitingPositionFromClient();
+    }
+
+    private static int teleportCount(ServerPlayer player) {
+        return ((TeleportCountAccessor) player.connection).yoltElytraTestAwaitingTeleport();
+    }
+
+    // What the server's packet handler logs while the task runs: a move it calls too quick or wrong, a disconnect, and
+    // any warning. The client's own lines, which share the log, are left out.
+    private static List<String> serverMoves(Runnable task) {
+        LoggerConfig root = ((LoggerContext) LogManager.getContext(false)).getConfiguration().getRootLogger();
+        List<String> lines = new CopyOnWriteArrayList<>();
+        AbstractAppender appender = new AbstractAppender("yolt-elytra-server-moves", null, null, false,
+                Property.EMPTY_ARRAY) {
+            @Override
+            public void append(LogEvent event) {
+                if (event.getLoggerName().startsWith("net.minecraft.server.network")) {
+                    lines.add(event.getLevel() + " " + event.getMessage().getFormattedMessage());
+                }
+            }
+        };
+        appender.start();
+        root.addAppender(appender, null, null);
+        try {
+            task.run();
+        } finally {
+            root.removeAppender(appender.getName());
+            appender.stop();
+        }
+        return List.copyOf(lines);
     }
 
     // How long a rocket was on the client, from the tick it arrived to the tick it was gone, the fastest the client went

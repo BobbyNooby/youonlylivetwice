@@ -13,8 +13,8 @@ import java.util.List;
 
 import static bobbynooby.dev.elytra.client.ClientKit.check;
 
-// A real client on a server with only YOLT Elytra, with the settings as shipped, glides and fires rockets: what its own
-// gravity and speed come to is in ClientKit.checkGlide and checkRockets
+// A real client on a server with only YOLT Elytra, with the settings as shipped, glides, fires rockets and dives: what
+// its own gravity and speed come to is in ClientKit.checkGlide, checkRockets, checkCap and checkLateCorrections
 public class GlideAloneClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext ctx) {
@@ -33,6 +33,8 @@ public class GlideAloneClientTest implements FabricClientGameTest {
                         () -> "the client's player isn't in survival, where the nerf counts");
                 ClientKit.checkGlide(ctx, server, connection, home, "elytra-alone-glide");
                 ClientKit.checkRockets(ctx, server, connection, home, "elytra-alone-cutoff");
+                ClientKit.checkCap(ctx, server, connection, home, "elytra-alone-cap");
+                ClientKit.checkLateCorrections(ctx, server, connection, home);
             } finally {
                 ClientKit.runAll(List.of(
                         () -> ClientKit.takeBack(ctx, server, connection, home),
