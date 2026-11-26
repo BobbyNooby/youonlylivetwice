@@ -262,8 +262,8 @@ public final class Pair {
     // ---- Server and joins ----
 
     /**
-     * The leader's side of a scenario: its server, open to the follower on the pair's port, with the leader in it. The
-     * follower is let in once the body starts and is gone again before the server stops.
+     * The leader's side of a scenario: its server, open to the follower on the pair's port. The body runs once both
+     * clients are in, and the server only stops once the follower has left again.
      */
     static void serve(ClientGameTestContext ctx, String scenario,
                       BiConsumer<TestDedicatedServerContext, TestDedicatedServerConnection> body) {
