@@ -125,6 +125,7 @@ class HardcoreConfigTest {
         YoltConfig fresh = new YoltConfig();
         assertEquals(0.5, fresh.hardcore.slow.cap);
         assertEquals(0.05, fresh.hardcore.slow.step);
+        assertTrue(fresh.hardcore.slow.jumps);
         assertWeightDefaults(fresh.hardcore.weight);
 
         // Written out and read back, the maps keep the order, since the first matching group wins
@@ -141,6 +142,7 @@ class HardcoreConfigTest {
         assertEquals(ConfigKey.Kind.DOUBLE, freeLoad.kind());
         assertTrue(ConfigKeys.find("hardcore.slow.cap").isPresent());
         assertTrue(ConfigKeys.find("hardcore.slow.step").isPresent());
+        assertEquals(ConfigKey.Kind.BOOLEAN, ConfigKeys.find("hardcore.slow.jumps").orElseThrow().kind());
         assertTrue(ConfigKeys.find("hardcore.weight.defaultWeight").isPresent());
         assertEquals(ConfigKey.Kind.INT, ConfigKeys.find("hardcore.weight.containerDepth").orElseThrow().kind());
         assertEquals(ConfigKey.Kind.BOOLEAN, ConfigKeys.find("hardcore.weight.enabled").orElseThrow().kind());
@@ -291,6 +293,7 @@ class HardcoreConfigTest {
         Map<String, String> d = new LinkedHashMap<>();
         d.put("hardcore.slow.cap", "0.5");
         d.put("hardcore.slow.step", "0.05");
+        d.put("hardcore.slow.jumps", "true");
         d.put("hardcore.weight.enabled", "false");
         d.put("hardcore.weight.freeLoad", "16.0");
         d.put("hardcore.weight.fullLoad", "144.0");

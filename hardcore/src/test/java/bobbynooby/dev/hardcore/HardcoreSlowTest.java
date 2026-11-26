@@ -3,6 +3,7 @@ package bobbynooby.dev.hardcore;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HardcoreSlowTest {
     private static final double CLOSE = 1e-9;
@@ -62,5 +63,11 @@ class HardcoreSlowTest {
         assertEquals(0.17, SlowBudget.total(0.5, 0.0, 0.17), CLOSE);
         assertEquals(0.2, SlowBudget.total(0.5, Double.NaN, 0.2), CLOSE);
         assertEquals(0.5, SlowBudget.total(0.5, 0.0, 0.7), CLOSE);
+    }
+
+    // It only ever touches a player who is slowed, so it ships on with the slowdowns themselves off
+    @Test
+    void slow1JumpsShipOn() {
+        assertTrue(new HardcoreConfig.SlowSection().jumps);
     }
 }

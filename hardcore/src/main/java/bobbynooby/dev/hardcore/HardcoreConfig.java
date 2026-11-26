@@ -53,10 +53,12 @@ public final class HardcoreConfig {
         public ColdSection cold = new ColdSection();
     }
 
-    // Shared by every slowdown: they add up, stop at cap and change only in whole steps, so the speed doesn't flicker
+    // Shared by every slowdown: they add up, stop at cap and change only in whole steps, so the speed doesn't flicker.
+    // With jumps on, a slowed player's sprint-jump is held to their running pace through the air.
     public static class SlowSection {
         public double cap = 0.5;
         public double step = 0.05;
+        public boolean jumps = true;
     }
 
     // Weights are stack weights, the weight of a full stack, except itemsEach and the per-item keys
