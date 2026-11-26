@@ -110,6 +110,16 @@ final class Glide {
         }
     }
 
+    // True while a rocket fired now would be ended at the glider's next tick: past the cut-off, or past the cap, which
+    // ends rockets too, whatever the cut-off is
+    static boolean refusesRocket(ServerPlayer player) {
+        ElytraSettings settings = YoltElytra.settings();
+        if (!settings.enabled() || YoltElytra.exempt(player) || !player.isFallFlying()) {
+            return false;
+        }
+        return pastCutoff(player) || SpeedCap.past(player.getKnownMovement(), settings.speedCap());
+    }
+
     // True while the player glides faster than the rocket cut-off. A cut-off of 0 never cuts.
     static boolean pastCutoff(ServerPlayer player) {
         ElytraSettings settings = YoltElytra.settings();

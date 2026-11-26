@@ -222,6 +222,42 @@ public class ElytraGameTests {
         helper.succeed();
     }
 
+    // The cap ends a rocket boosting a glider past it, so with the cut-off off, or higher than the cap, a rocket fired past
+    // the cap would be used up for a moment's push: it is refused there too. Under the cap it is fired, and a glider the
+    // mod leaves out, or one not gliding, is never refused.
+    @GameTest
+    public void aRocketIsRefusedPastTheCap(GameTestHelper helper) {
+        ElytraSettings before = YoltElytra.swapForTesting(new ElytraSettings(true, 0.6, 0.0, 20.0));
+        ServerPlayer fast = glider(helper, "AloneCapRocketFast", GameType.SURVIVAL, FAST);
+        ServerPlayer slow = glider(helper, "AloneCapRocketSlow", GameType.SURVIVAL, SLOW);
+        ServerPlayer creative = glider(helper, "AloneCapRocketFree", GameType.CREATIVE, FAST);
+        try {
+            helper.assertTrue(YoltElytra.refusesRocket(fast), "a rocket isn't refused at 30 m/s with the cut-off off");
+            helper.assertValueEqual(useRocket(helper, fast), InteractionResult.FAIL, "the use of a rocket at 30 m/s");
+            helper.assertValueEqual(fast.getMainHandItem().getCount(), 5, "rockets left after one was refused");
+            helper.assertTrue(rockets(helper, fast).isEmpty(), "a refused rocket was launched");
+
+            YoltElytra.swapForTesting(new ElytraSettings(true, 0.6, 40.0, 20.0));
+            helper.assertTrue(YoltElytra.refusesRocket(fast), "a rocket isn't refused at 30 m/s with the cut-off at 40");
+            helper.assertFalse(YoltElytra.refusesRocket(slow), "a rocket is refused at 10 m/s");
+            useRocket(helper, slow);
+            helper.assertValueEqual(slow.getMainHandItem().getCount(), 4, "rockets left after one was fired at 10 m/s");
+            helper.assertFalse(YoltElytra.refusesRocket(creative), "a rocket is refused in creative");
+
+            YoltElytra.swapForTesting(new ElytraSettings(true, 0.6, 0.0, 0.0));
+            helper.assertFalse(YoltElytra.refusesRocket(fast), "a rocket is refused with the cut-off and the cap off");
+            YoltElytra.swapForTesting(new ElytraSettings(true, 0.6, 0.0, 20.0));
+            fast.stopFallFlying();
+            helper.assertFalse(YoltElytra.refusesRocket(fast), "a rocket is refused at 30 m/s without a glide");
+        } finally {
+            rockets(helper, fast).forEach(FireworkRocketEntity::discard);
+            rockets(helper, slow).forEach(FireworkRocketEntity::discard);
+            land(fast, slow, creative);
+            YoltElytra.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
     // A rocket boosting a glider past the cut-off is ended at the glider's tick, with no blast and no damage, and one
     // boosting a glider under it goes on. The rocket carries a star and the fast glider can be hurt, so a rocket that
     // exploded rather than ended would show in their health.

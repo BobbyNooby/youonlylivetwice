@@ -72,9 +72,12 @@ public final class YoltElytra implements ModInitializer {
         return Glide.pastCutoff(player);
     }
 
-    /** True when a rocket fired now would only push for a tick before it is cut, so it isn't fired at all. */
+    /**
+     * True when a rocket fired now would only push for a tick before it is cut, past the cut-off or the speed cap, so
+     * it isn't fired at all.
+     */
     public static boolean refusesRocket(ServerPlayer player) {
-        return Glide.pastCutoff(player);
+        return Glide.refusesRocket(player);
     }
 
     /** The client accepted a position packet with this id. Called on the server thread. */
