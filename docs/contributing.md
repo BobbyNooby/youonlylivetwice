@@ -129,6 +129,31 @@ Everything runs locally, with Java 25:
   `gradle/mod.gradle`, as all five mods of their own do, and listing them under `fabric-client-gametest` in its
   `src/gametest/resources/fabric.mod.json`.
 
+### Two clients at once
+
+`scripts/client-tests.sh --pair` runs YOLT's pair tests: two real clients on one server, in two windows, in a bit over
+a minute. `scripts/client-tests.sh --pair PairChat` runs only the pair tests whose class names start with that.
+
+- **What it covers:** proximity chat, heard a few blocks away and not 200 blocks away (`PairChatClientTest`); a logout
+  body the other player sees and kills, and its owner refused at the next login (`PairBodyClientTest`); a grave looted,
+  a revive paper crafted and used, and its owner back in without a death screen (`PairReviveClientTest`); and what
+  each client learns of the other: tab list, tab-complete, nametag, join and leave lines (`PairHiddenClientTest`).
+  Each takes screenshots from both sides.
+- **How it runs:** each client is a Gradle run of its own (`runPairLeader`, `runPairFollower` in `build.gradle`), with
+  its own game folder, player name and heap. The leader, Alpha, starts the server on `127.0.0.1:25599`, as every
+  client test starts one, and the follower, Bravo, joins it from the title screen. The follower only starts once the
+  leader's client is up, so its Gradle run finds the jars already built. Both keep in step through small files in
+  `build/run/pair/steps/` (`Pair.java`): one side writes a step and the other waits for it, with a time limit. When one
+  side fails, the other stops at its next wait, and the script stops every process it started, on Ctrl-C too.
+- **What it needs:** port 25599 free, which the script checks first, and about 4 GB of free memory once the first
+  client is up, which it checks on Linux before it starts the second. Each window is 854x480; a tiling window manager
+  puts them side by side.
+- **Where things land:** `build/run/pair/leader/` and `build/run/pair/follower/`, each with its own `screenshots/` and
+  `logs/`, and each side's Gradle log in `build/run/pair/`. The next pair run empties the folder.
+
+The pair run is local only: it isn't part of `./gradlew build`, of the plain `scripts/client-tests.sh` run (which skips
+the pair tests) or of CI.
+
 GitHub Actions only runs for a push to `release`, where the tested jars become the draft release, and for runs started
 by hand, where the `client` option adds the client tests. A run's results are in the `test-results` artifact, kept for
 14 days, the client screenshots in `client-screenshots`, under each project's folder as in the repository, and the
