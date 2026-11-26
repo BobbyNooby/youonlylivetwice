@@ -85,7 +85,8 @@ tasks.register("runProductionClientGameTest", net.fabricmc.loom.task.prod.Client
 // The leader starts the server, as every client test does, and the follower joins it. Each client has its own folder,
 // player name and heap, so neither writes over the other's world, options, logs or screenshots, and both fit in memory.
 def pairDir = layout.buildDirectory.dir("run/pair")
-def pairClients = [leader: [player: "PlayerA", heap: "2560m"], follower: [player: "PlayerB", heap: "1536m"]]
+// Names whose default skins differ, so a screenshot shows which player is which
+def pairClients = [leader: [player: "Alpha", heap: "2560m"], follower: [player: "Bravo", heap: "1536m"]]
 pairClients.each { role, client ->
     tasks.register("runPair" + role.capitalize(), net.fabricmc.loom.task.prod.ClientProductionRunTask) {
         mods.from(gametestJar)
