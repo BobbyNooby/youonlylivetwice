@@ -101,6 +101,7 @@
 			"bobbynooby.dev.gametest.client.LockoutClientTest",
 			"bobbynooby.dev.gametest.client.PairBodyClientTest",
 			"bobbynooby.dev.gametest.client.PairChatClientTest",
+			"bobbynooby.dev.gametest.client.PairReviveClientTest",
 			"bobbynooby.dev.gametest.client.PresenceLeakClientTest",
 			"bobbynooby.dev.gametest.client.ServerListClientTest",
 			"bobbynooby.dev.gametest.client.SingleplayerClientTest",

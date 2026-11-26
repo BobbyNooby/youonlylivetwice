@@ -23,6 +23,7 @@ import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.UserWhiteListEntry;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
 
@@ -64,6 +65,7 @@ public final class Pair {
     private static final String FAILED = "failed";
     // How many columns on from the asked-for one a placement looks for ground
     private static final int PLACE_TRIES = 8;
+    private static final int GRAVE_SEARCH = 3;
 
     // Set by the pair tasks in build.gradle; with no role this JVM is a single-client run
     private static final String ROLE = System.getProperty("yolt.pair.role");
@@ -429,6 +431,23 @@ public final class Pair {
                     (float) -Math.toDegrees(Math.atan2(to.y, flat))};
         });
         ctx.getInput().lookAt(angles[0], angles[1]);
+    }
+
+    /** A grave head on this client in the few blocks around where someone died: a grave goes on the spot or close by. */
+    static BlockPos findGrave(ClientGameTestContext ctx, Vec3 died) {
+        BlockPos middle = BlockPos.containing(died);
+        BlockPos[] found = new BlockPos[1];
+        waitFor(ctx, WAIT, mc -> {
+            for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-GRAVE_SEARCH, -GRAVE_SEARCH, -GRAVE_SEARCH),
+                    middle.offset(GRAVE_SEARCH, GRAVE_SEARCH, GRAVE_SEARCH))) {
+                if (mc.level.getBlockState(pos).is(Blocks.PLAYER_HEAD)) {
+                    found[0] = pos.immutable();
+                    return true;
+                }
+            }
+            return false;
+        }, mc -> "the client sees no grave head within " + GRAVE_SEARCH + " blocks of " + middle.toShortString());
+        return found[0];
     }
 
     /** Whether this client stands in the column the server put it in. */

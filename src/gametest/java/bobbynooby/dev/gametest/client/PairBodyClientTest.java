@@ -24,7 +24,6 @@ import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -37,8 +36,6 @@ public class PairBodyClientTest implements FabricClientGameTest {
     private static final int BODY_DISTANCE = 2;
     // How far the body may lie from where B last saw A stand
     private static final double WHERE_A_STOOD = 1.0;
-    // Around the body, where its grave goes
-    private static final int GRAVE_SEARCH = 3;
     private static final String AWAY = "Killed while away";
     private static final String WAIT_LINE = "Try again in";
 
@@ -152,7 +149,7 @@ public class PairBodyClientTest implements FabricClientGameTest {
         Vec3 died = hitUntilDead(ctx, body);
         // Once its death is over the body is gone for good
         Pair.waitFor(ctx, Pair.WAIT, mc -> mc.level.getEntity(body) == null, mc -> "B still has the dead body in its world");
-        BlockPos grave = findGrave(ctx, died);
+        BlockPos grave = Pair.findGrave(ctx, died);
         // A death line would have come before the grave's block, and the body's death names A
         if (ChatStoryClientTest.chatLogHas(ctx, mark, Pair.leaderName())) {
             throw new AssertionError("B's chat named A after A left: death and leave lines should be gone");
@@ -209,19 +206,4 @@ public class PairBodyClientTest implements FabricClientGameTest {
         return mc.level.getEntity(body) instanceof LivingEntity living && !living.isDeadOrDying();
     }
 
-    // A player head on B's client, in the few blocks around where the body lay
-    private static BlockPos findGrave(ClientGameTestContext ctx, Vec3 near) {
-        BlockPos[] found = new BlockPos[1];
-        Pair.waitFor(ctx, Pair.WAIT, mc -> {
-            for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(near).offset(-GRAVE_SEARCH, -GRAVE_SEARCH, -GRAVE_SEARCH),
-                    BlockPos.containing(near).offset(GRAVE_SEARCH, GRAVE_SEARCH, GRAVE_SEARCH))) {
-                if (mc.level.getBlockState(pos).is(Blocks.PLAYER_HEAD)) {
-                    found[0] = pos.immutable();
-                    return true;
-                }
-            }
-            return false;
-        }, mc -> "B sees no grave head near where the body died");
-        return found[0];
-    }
 }
