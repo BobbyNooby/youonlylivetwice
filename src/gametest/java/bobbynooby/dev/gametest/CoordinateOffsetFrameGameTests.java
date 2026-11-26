@@ -58,6 +58,9 @@ import java.util.Set;
 public class CoordinateOffsetFrameGameTests {
     private static final String FRAMES = "you-only-live-twice-gametest:coordinate_offset_frames";
     private static final BlockPos RESPAWN = new BlockPos(2, 1, 2);
+    // Where the trips to the nether and the End land, near 0, 0 in real numbers
+    private static final Vec3 ARRIVAL = new Vec3(37.5, 64.0, -50.5);
+    private static final Vec3 IN_THE_END = new Vec3(41.5, 64.0, 23.5);
 
     @GameTest(environment = FRAMES)
     public void deathRespawnStartsAFrameAtTheSpawn(GameTestHelper helper) {
@@ -70,7 +73,7 @@ public class CoordinateOffsetFrameGameTests {
             int mark = OffsetTestKit.mark(player);
             current = OffsetTestKit.respawn(helper, player, helper.absolutePos(RESPAWN), false);
             Offset offset = CoordinateOffsets.offset(current);
-            helper.assertValueEqual(offset, Offset.at(current.getX(), current.getZ()), "offset at the respawn");
+            helper.assertValueEqual(offset, OffsetTestKit.startAt(current.getX(), current.getZ()), "offset at the respawn");
             helper.assertFalse(offset.equals(before), "the respawn kept the old frame's offset " + before);
             int respawn = OffsetTestKit.lastIndex(helper, current, mark, ClientboundRespawnPacket.class);
             ClientboundRespawnPacket packet = (ClientboundRespawnPacket) TestPlayers.sentPackets(current).get(respawn);
@@ -125,8 +128,8 @@ public class CoordinateOffsetFrameGameTests {
         helper.succeed();
     }
 
-    // The same dimension and the same offset: the client keeps its chunks where they are, so none is forgotten, and each
-    // stays held for a later frame to forget
+    // The same dimension and the same offset, as a respawn far out gets, or one in the same chunk with the same picks: the
+    // client keeps its chunks where they are, so none is forgotten, and each stays held for a later frame to forget
     @GameTest(environment = FRAMES)
     public void sameFrameRespawnKeepsTheHeldChunks(GameTestHelper helper) {
         ServerPlayer player = OffsetTestKit.join(helper, "cfkeep", GameType.CREATIVE);
@@ -139,7 +142,7 @@ public class CoordinateOffsetFrameGameTests {
             // As after a death, which is when vanilla sends no forgets
             player.setHealth(0.0F);
             int mark = OffsetTestKit.mark(player);
-            // Back to the spot of the join, so the new frame is anchored in the same chunk
+            // Back to the spot of the join, so the new frame, anchored in the same chunk with the kit's picks, gets its offset
             current = OffsetTestKit.respawn(helper, player, player.blockPosition(), false);
             helper.assertValueEqual(CoordinateOffsets.offset(current), old, "offset after a respawn in the same chunk");
             helper.assertTrue(OffsetTestKit.sent(current, mark, ClientboundForgetLevelChunkPacket.class).isEmpty(),
@@ -200,16 +203,18 @@ public class CoordinateOffsetFrameGameTests {
             LevelChunk chunk = level.getChunkAt(helper.absolutePos(new BlockPos(1, 1, 1)));
             player.connection.send(new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null));
             int mark = OffsetTestKit.mark(player);
-            OffsetTestKit.withCoordinates(() -> player.teleportTo(nether, 37.5, 64.0, -50.5, Set.of(), 0.0F, 0.0F, true));
+            OffsetTestKit.withCoordinates(() -> player.teleportTo(nether, ARRIVAL.x, ARRIVAL.y, ARRIVAL.z, Set.of(), 0.0F, 0.0F, true));
             helper.assertTrue(player.level() == nether, "the player did not reach the nether");
-            helper.assertValueEqual(CoordinateOffsets.offset(player), new Offset(-32, 64), "offset at the arrival");
+            Offset offset = CoordinateOffsets.offset(player);
+            helper.assertValueEqual(offset, OffsetTestKit.startAt(ARRIVAL.x, ARRIVAL.z), "offset at the arrival");
 
             int respawn = OffsetTestKit.lastIndex(helper, player, mark, ClientboundRespawnPacket.class);
             helper.assertTrue(OffsetTestKit.sent(player, mark, respawn, ClientboundForgetLevelChunkPacket.class).isEmpty(),
                     "a chunk was forgotten before the respawn");
             Vec3 sent = OffsetTestKit.first(helper, player, respawn + 1, ClientboundPlayerPositionPacket.class)
                     .change().position();
-            helper.assertValueEqual(sent, new Vec3(5.5, 64.0, 13.5), "the arrival's teleport");
+            helper.assertValueEqual(sent, offset.shift(ARRIVAL), "the arrival's teleport");
+            OffsetTestKit.assertNearZero(helper, sent, "the arrival's start");
 
             player.connection.send(new ClientboundForgetLevelChunkPacket(chunk.getPos()));
             helper.assertTrue(OffsetTestKit.sent(player, mark, ClientboundForgetLevelChunkPacket.class).isEmpty(),
@@ -237,12 +242,12 @@ public class CoordinateOffsetFrameGameTests {
                     "the nether's away amount in the first frame");
             assertSentAsFramed(helper, player, first);
 
-            OffsetTestKit.withCoordinates(() -> player.teleportTo(nether, 37.5, 64.0, -50.5, Set.of(), 0.0F, 0.0F, true));
+            OffsetTestKit.withCoordinates(() -> player.teleportTo(nether, ARRIVAL.x, ARRIVAL.y, ARRIVAL.z, Set.of(), 0.0F, 0.0F, true));
             helper.assertTrue(player.level() == nether, "the player did not reach the nether");
             Frame arrived = OffsetTestKit.assertDistinctOffsets(helper, player);
             helper.assertTrue(arrived != first, "the frame was kept across a dimension change");
             helper.assertValueEqual(arrived.dimension(), Level.NETHER, "the new frame's dimension");
-            helper.assertValueEqual(arrived.offset(), new Offset(-32, 64), "the new frame's offset");
+            helper.assertValueEqual(arrived.offset(), OffsetTestKit.startAt(ARRIVAL.x, ARRIVAL.z), "the new frame's offset");
             helper.assertValueEqual(arrived.offsetIn(Level.OVERWORLD), CoordinateOffsets.awayOffset(player, Level.OVERWORLD),
                     "the overworld's away amount in the new frame");
             helper.assertTrue(CoordinateOffsets.frame(player) == arrived, "the new frame was made again though nothing changed");
@@ -485,17 +490,20 @@ public class CoordinateOffsetFrameGameTests {
         ServerPlayer current = player;
         try {
             int mark = OffsetTestKit.mark(player);
-            OffsetTestKit.withCoordinates(() -> player.teleportTo(end, 41.5, 64.0, 23.5, Set.of(), 0.0F, 0.0F, true));
+            OffsetTestKit.withCoordinates(() -> player.teleportTo(end, IN_THE_END.x, IN_THE_END.y, IN_THE_END.z, Set.of(), 0.0F,
+                    0.0F, true));
             helper.assertTrue(player.level() == end, "the player did not reach the End");
-            helper.assertValueEqual(CoordinateOffsets.offset(player), new Offset(-32, -16), "offset at the End");
+            Offset offset = CoordinateOffsets.offset(player);
+            helper.assertValueEqual(offset, OffsetTestKit.startAt(IN_THE_END.x, IN_THE_END.z), "offset at the End");
             int respawn = OffsetTestKit.lastIndex(helper, player, mark, ClientboundRespawnPacket.class);
             Vec3 sent = OffsetTestKit.first(helper, player, respawn + 1, ClientboundPlayerPositionPacket.class)
                     .change().position();
-            helper.assertValueEqual(sent, new Vec3(9.5, 64.0, 7.5), "the End's teleport");
+            helper.assertValueEqual(sent, offset.shift(IN_THE_END), "the End's teleport");
+            OffsetTestKit.assertNearZero(helper, sent, "the End's start");
 
             current = OffsetTestKit.respawn(helper, player, helper.absolutePos(RESPAWN), true);
             helper.assertTrue(current.level() == helper.getLevel(), "the way back from the End did not reach the overworld");
-            helper.assertValueEqual(CoordinateOffsets.offset(current), Offset.at(current.getX(), current.getZ()),
+            helper.assertValueEqual(CoordinateOffsets.offset(current), OffsetTestKit.startAt(current.getX(), current.getZ()),
                     "offset on the way back from the End");
         } finally {
             TestPlayers.leave(current);

@@ -101,7 +101,8 @@ public class LeakSweepGameTests {
     private static final String ITEMS = "you-only-live-twice-gametest:leak_sweep_items";
     private static final String TRAVEL = "you-only-live-twice-gametest:leak_sweep_travel";
     private static final String KILL = "you-only-live-twice-gametest:leak_sweep_kill";
-    // The scene's real spot, and the offset of every frame anchored there, which puts the spot's chunk at 0, 0
+    // The scene's real spot, and the offset of every frame anchored there, which puts the spot's chunk at 0, 0, as each
+    // scene starts every frame in that chunk (LeakScanner.STARTS_IN_CHUNK_ZERO)
     private static final Vec3 SPOT = new Vec3(12_296.5, 100.0, -12_280.5);
     private static final BlockPos SPOT_BLOCK = BlockPos.containing(SPOT);
     private static final Offset OFFSET = new Offset(-12_288, 12_288);
@@ -566,9 +567,11 @@ public class LeakSweepGameTests {
 
         private record Step(int at, Runnable action) {}
 
+        // Every frame of the scene starts in client chunk 0, 0, which the bands are laid out for
         Sweep(GameTestHelper helper) {
             this.helper = helper;
             this.server = helper.getLevel().getServer();
+            cleanUps.add(OffsetTestKit.pickFrom(LeakScanner.STARTS_IN_CHUNK_ZERO));
         }
 
         // With the switch on and its packets read, or with it off and left unread, since that client is sent real ones

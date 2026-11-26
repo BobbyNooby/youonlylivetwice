@@ -67,6 +67,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.random.RandomGenerator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -79,8 +80,9 @@ import java.util.regex.Pattern;
  * the scanner skips, so a coordinate written into a chat line, title or kick shows as well.
  */
 public class CoordinateLeakClientTest implements FabricClientGameTest {
-    // In the chunk at 768, -768. Every frame anchored in that chunk gets the offset that puts it at 0, 0, so each place
-    // the client is sent sits near 0, 0, and a real one in a narrow band far from it.
+    // In the chunk at 768, -768. The test starts every frame in client chunk 0, 0 (LeakScanner.STARTS_IN_CHUNK_ZERO), so
+    // a frame anchored in that chunk gets the offset that puts it at 0, 0, each place the client is sent sits near 0, 0,
+    // and a real one in a narrow band far from it.
     private static final int SPOT_X = 12_296;
     private static final int SPOT_Z = -12_280;
     private static final Offset OFFSET = new Offset(-12_288, 12_288);
@@ -201,12 +203,14 @@ public class CoordinateLeakClientTest implements FabricClientGameTest {
         boolean coordinatesWas = config.hide.coordinates;
         boolean randomSpawnWas = config.randomSpawn;
         config.randomSpawn = false;
+        RandomGenerator picksWas = CoordinateOffsets.swapRandomForTesting(LeakScanner.STARTS_IN_CHUNK_ZERO);
         Scene[] scene = new Scene[1];
         try {
             ClientTests.withServer(ctx, server -> scene[0] = server.computeOnServer(CoordinateLeakClientTest::setUp),
                     (server, connection) -> run(ctx, server, connection, scene[0]));
         } finally {
             PacketRecorder.disarm();
+            CoordinateOffsets.swapRandomForTesting(picksWas);
             config.hide.coordinates = coordinatesWas;
             config.randomSpawn = randomSpawnWas;
         }

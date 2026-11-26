@@ -147,10 +147,12 @@ final class ClientKit {
         return shown;
     }
 
-    /** The chunk of the block the client's player stands in is 0, 0: where every stretch starts. */
-    static void checkArrivalChunk(ClientGameTestContext ctx, String when) {
-        ChunkPos chunk = ctx.computeOnClient(mc -> ChunkPos.containing(mc.player.blockPosition()));
-        check(chunk.x() == 0 && chunk.z() == 0, () -> "the client arrived in its chunk " + chunk + " " + when + ", not 0, 0");
+    /** The block the client's player stands in is within 100,000 blocks of 0, 0 on X and Z: where every stretch starts. */
+    static void checkStartNearZero(ClientGameTestContext ctx, String when) {
+        BlockPos block = ctx.computeOnClient(mc -> mc.player.blockPosition());
+        check(Math.abs(block.getX() + 0.5) < Offset.START_REACH && Math.abs(block.getZ() + 0.5) < Offset.START_REACH,
+                () -> "the client arrived at " + block.toShortString() + " " + when + ", more than " + Offset.START_REACH
+                        + " blocks from 0, 0");
     }
 
     /**

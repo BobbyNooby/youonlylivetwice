@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.rcon.RconConsoleSource;
 import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.level.BaseCommandBlock;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
@@ -36,8 +37,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.random.RandomGenerator;
 
 /**
  * The mod on its own, with You Only Live Twice nowhere on the server: its own switch, file and commands. YOLT's GameTests
@@ -46,12 +49,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Each test joins players of its own, whose packets it reads, and before it ends puts back what it changed: the
  * settings it swapped in, the file it wrote, the players it joined and opped, and who sees real coordinates. Respawns go
  * to a spot beside the test, so no spot is searched for. Vanilla puts the test area at a random X and Z up to 15
- * million blocks out, so a frame there has an offset: only a frame that starts in the real chunk at 0, 0 has none. The
- * GameTest server is a dedicated one, so the rule that keeps the mod out of a single-player world isn't tried here.
+ * million blocks out, so a frame there has an offset, usually the largest there is. The GameTest server is a dedicated
+ * one, so the rule that keeps the mod out of a single-player world isn't tried here.
  */
 public class CoordinateGameTests {
     private static final BlockPos SPOT = new BlockPos(1, 1, 1);
     private static final BlockPos RESPAWN = new BlockPos(2, 1, 2);
+    // Two spots near 0, 0, in the world's own numbers, in different real chunks
+    private static final BlockPos NEAR = new BlockPos(203, 90, 317);
+    private static final BlockPos NEAR_ELSEWHERE = new BlockPos(-3_011, 90, 7_004);
     private static final CoordinateSettings OFF = new CoordinateSettings(false);
     private static final String REAL_ON = "You see real coordinates from your next join, respawn or dimension change.";
     private static final String REAL_OFF = "You see shifted coordinates again from your next join, respawn or dimension change.";
@@ -76,6 +82,37 @@ public class CoordinateGameTests {
         } finally {
             try {
                 leave(player);
+            } finally {
+                YoltCoordinates.swapForTesting(before);
+            }
+        }
+        helper.succeed();
+    }
+
+    // Where a stretch starts is picked, not worked out from the real spot. With the same picks, two players who join in
+    // different real chunks are shown the same start, each with an amount of their own; with other picks, a player who
+    // joins in the same real chunk as one of them is shown somewhere else. Every start is within 100,000 blocks of 0, 0.
+    @GameTest
+    public void aStretchStartsAtAPickedSpotNearZero(GameTestHelper helper) {
+        CoordinateSettings before = YoltCoordinates.swapForTesting(CoordinateSettings.DEFAULTS);
+        List<ServerPlayer> players = new ArrayList<>();
+        try {
+            ServerPlayer one = joinWithPicks(helper, players, "startone", NEAR, 1);
+            ServerPlayer two = joinWithPicks(helper, players, "starttwo", NEAR_ELSEWHERE, 1);
+            ServerPlayer other = joinWithPicks(helper, players, "startother", NEAR, 2);
+            helper.assertValueEqual(one.chunkPosition(), other.chunkPosition(), "the real chunk the third player joined in");
+            Vec3 startOne = assertStartsAtThePick(helper, one, 1);
+            Vec3 startTwo = assertStartsAtThePick(helper, two, 1);
+            Vec3 startOther = assertStartsAtThePick(helper, other, 2);
+            helper.assertValueEqual(ChunkPos.containing(BlockPos.containing(startTwo)), ChunkPos.containing(BlockPos.containing(startOne)),
+                    "the chunk the second player's start is shown in, with the first player's picks");
+            helper.assertFalse(CoordinateOffsets.offset(two).equals(CoordinateOffsets.offset(one)),
+                    "two players who joined in different real chunks share the amount " + CoordinateOffsets.offset(one));
+            helper.assertFalse(CoordinateOffsets.offset(other).equals(CoordinateOffsets.offset(one)),
+                    "two players who joined in one real chunk share the amount " + CoordinateOffsets.offset(one));
+        } finally {
+            try {
+                players.forEach(CoordinateGameTests::leave);
             } finally {
                 YoltCoordinates.swapForTesting(before);
             }
@@ -470,6 +507,33 @@ public class CoordinateGameTests {
         Vec3 sent = TestPlayers.last(helper, player, from, ClientboundPlayerPositionPacket.class).change().position();
         helper.assertValueEqual(sent, new Vec3(player.getX() + offset.x(), player.getY(), player.getZ() + offset.z()),
                 "the position " + what + " sent");
+    }
+
+    // A join near 0, 0 whose frame takes its picks from a generator with this seed, which goes back right after
+    private static ServerPlayer joinWithPicks(GameTestHelper helper, List<ServerPlayer> players, String base, BlockPos spot,
+                                              long seed) {
+        RandomGenerator before = CoordinateOffsets.swapRandomForTesting(new Random(seed));
+        try {
+            ServerPlayer player = TestPlayers.joinAt(helper, base, GameType.SURVIVAL, spot);
+            players.add(player);
+            return player;
+        } finally {
+            CoordinateOffsets.swapRandomForTesting(before);
+        }
+    }
+
+    // The join's offset is the one the seed's picks give at the player's real spot, and the teleport that starts the
+    // frame shows them within 100,000 blocks of 0, 0. Returns where it shows them.
+    private static Vec3 assertStartsAtThePick(GameTestHelper helper, ServerPlayer player, long seed) {
+        Offset offset = CoordinateOffsets.offset(player);
+        helper.assertValueEqual(offset, Offset.start(player.getX(), player.getZ(), new Random(seed)),
+                "the offset of the join with the picks of seed " + seed);
+        Vec3 sent = TestPlayers.last(helper, player, 0, ClientboundPlayerPositionPacket.class).change().position();
+        helper.assertValueEqual(sent, new Vec3(player.getX() + offset.x(), player.getY(), player.getZ() + offset.z()),
+                "the position the join sent");
+        helper.assertTrue(Math.abs(Math.floor(sent.x) + 0.5) < Offset.START_REACH && Math.abs(Math.floor(sent.z) + 0.5) < Offset.START_REACH,
+                "the join's start " + sent + " is more than " + Offset.START_REACH + " blocks from 0, 0");
+        return sent;
     }
 
     private static void assertSentReal(GameTestHelper helper, ServerPlayer player, String what) {

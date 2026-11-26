@@ -23,14 +23,40 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
 
-// Joins with hide.coordinates on and reads back what the player's client was sent, for the coordinate offset tests
+// Joins with hide.coordinates on and reads back what the player's client was sent, for the coordinate offset tests. The
+// frames each call here starts take their random picks from a source of their own with one seed, so a frame anchored in
+// a chunk gets the same offset in every call and every run, and frames anchored in other chunks get other ones.
 final class OffsetTestKit {
     private static final BlockPos SPOT = new BlockPos(1, 1, 1);
+    private static final long SEED = 26L;
+    // Where each call's frames take their picks from. A scene whose places are laid out ahead puts in a source of its own.
+    private static Supplier<RandomGenerator> picks = () -> new Random(SEED);
 
     private OffsetTestKit() {}
+
+    // The offset the first frame a call here starts gives a player at this real spot
+    static Offset startAt(double realX, double realZ) {
+        return Offset.start(realX, realZ, new Random(SEED));
+    }
+
+    // Until the step this returns runs, every frame a call here starts takes its picks from this source instead
+    static Runnable pickFrom(RandomGenerator source) {
+        Supplier<RandomGenerator> before = picks;
+        picks = () -> source;
+        return () -> picks = before;
+    }
+
+    // The client is shown this spot within 100,000 blocks of 0, 0 on X and Z, where every stretch that starts within
+    // 900,000 blocks of 0, 0 is shown to start
+    static void assertNearZero(GameTestHelper helper, Vec3 shown, String what) {
+        helper.assertTrue(Math.abs(Math.floor(shown.x) + 0.5) < Offset.START_REACH && Math.abs(Math.floor(shown.z) + 0.5) < Offset.START_REACH,
+                what + " " + shown + " is more than " + Offset.START_REACH + " blocks from 0, 0");
+    }
 
     // The switch is read as the frame starts, at the login, so it is on for the join only
     static ServerPlayer join(GameTestHelper helper, String name, GameType mode) {
@@ -41,14 +67,16 @@ final class OffsetTestKit {
         return withCoordinates(() -> TestPlayers.joinRecording(helper, name, mode, SPOT));
     }
 
-    // Puts the switch back in the same call, so a test sharing the server never sees it on
+    // Puts the switch and the picks back in the same call, so a test sharing the server never sees them
     static <T> T withCoordinates(Supplier<T> body) {
         YoltConfig.HideSection hide = Settings.get().hide;
         boolean before = hide.coordinates;
         hide.coordinates = true;
+        RandomGenerator picksBefore = CoordinateOffsets.swapRandomForTesting(picks.get());
         try {
             return body.get();
         } finally {
+            CoordinateOffsets.swapRandomForTesting(picksBefore);
             hide.coordinates = before;
         }
     }

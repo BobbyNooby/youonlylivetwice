@@ -14,8 +14,8 @@ import java.util.List;
 import static bobbynooby.dev.coords.client.ClientKit.check;
 
 // A real client joins a server with only YOLT Coordinates, at a world spawn far from the real chunk at 0, 0. Its own
-// position is the server's shifted by the join's offset, which isn't zero, it stands in its chunk 0, 0, and the full F3
-// screen shows those shifted numbers, not the real ones.
+// position is the server's shifted by the join's offset, which isn't zero, it stands within 100,000 blocks of 0, 0, and
+// the full F3 screen shows those shifted numbers, not the real ones.
 public class JoinAloneClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext ctx) {
@@ -33,7 +33,7 @@ public class JoinAloneClientTest implements FabricClientGameTest {
                 check(!offset.isZero(), () -> "the join's stretch has no shift");
                 Vec3 shown = ClientKit.checkShifted(ctx, server, connection, offset, "after the join");
                 Vec3 real = server.computeOnServer(s -> connection.getServerPlayer().position());
-                ClientKit.checkArrivalChunk(ctx, "at the join");
+                ClientKit.checkStartNearZero(ctx, "at the join");
 
                 // What the screen draws, which the shot shows; checkShifted above is what proves the shift
                 ClientKit.showF3(ctx);

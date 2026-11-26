@@ -12,11 +12,10 @@ import java.util.List;
 import static bobbynooby.dev.coords.client.ClientKit.check;
 
 // A death and the death screen's own Respawn start a new stretch: the world spawn is moved first, so the respawn lands
-// in another real chunk than the join, and the client's position there is the server's shifted by a new offset, in its
-// chunk 0, 0 again, as its F3 screen shows
+// in another real chunk than the join, and the client's position there is the server's shifted by a new offset, within
+// 100,000 blocks of 0, 0 again, as its F3 screen shows
 public class RespawnAloneClientTest implements FabricClientGameTest {
-    // In another chunk than the join's spawn on both axes, and at another place inside its chunk, since only whole
-    // chunks are shifted: the client is then shown other numbers than at the join, 13.5 and 11.5 against 8.5 and 0.5
+    // In another chunk than the join's spawn on both axes, so the respawn's stretch starts in another real chunk
     private static final int RESPAWN_X = 605;
     private static final int RESPAWN_Z = 2_411;
 
@@ -42,7 +41,7 @@ public class RespawnAloneClientTest implements FabricClientGameTest {
                 check(BlockPos.containing(real).equals(respawnAt),
                         () -> "the player respawned at the real " + real + ", not at the moved spawn " + respawnAt.toShortString());
                 Vec3 shown = ClientKit.checkShifted(ctx, server, connection, respawned, "after the respawn");
-                ClientKit.checkArrivalChunk(ctx, "at the respawn");
+                ClientKit.checkStartNearZero(ctx, "at the respawn");
                 // The client sends its moves in the new shift once it has accepted the respawn's teleport
                 check(server.computeOnServer(s -> ClientBridge.incomingOffset(connection.getServerPlayer())).equals(respawned),
                         () -> "what the client sends after the respawn is read in "

@@ -82,15 +82,34 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.random.RandomGenerator;
 
 /**
  * Lists every real position in a packet a client with an offset was sent, and every constant sent shifted. The scene sits
  * at a real spot far out, so every real position in it falls in a narrow band around that spot, and every shifted one
- * lands near 0, 0, far from the band. A constant the client ignores, shifted, lands near the offset itself, which is
- * the band's mirror, so that is a band too. The walk goes through the packet as its fields hold it, nested items, NBT,
- * particles and texts included, and keeps note of what it couldn't read.
+ * lands near 0, 0, far from the band, as the scene starts each frame there (STARTS_IN_CHUNK_ZERO). A constant the client
+ * ignores, shifted, lands near the offset itself, which is the band's mirror, so that is a band too. The walk goes
+ * through the packet as its fields hold it, nested items, NBT, particles and texts included, and keeps note of what it
+ * couldn't read.
  */
 public final class LeakScanner {
+    /**
+     * Where a scene's frames take their random picks from: each pick is 0, so every frame shows its start in client
+     * chunk 0, 0, and its offset is minus the start of the real chunk it starts in. The scenes lay their bands out around
+     * those offsets, which a random start would put anywhere within 100,000 blocks of 0, 0.
+     */
+    public static final RandomGenerator STARTS_IN_CHUNK_ZERO = new RandomGenerator() {
+        @Override
+        public long nextLong() {
+            throw new UnsupportedOperationException("only a pick in a range is answered");
+        }
+
+        @Override
+        public int nextInt(int origin, int bound) {
+            return 0;
+        }
+    };
+
     // Objects deep; a list, map, optional or array on the way doesn't count
     private static final int MAX_DEPTH = 12;
     // How a cut walk is named among the unread parts

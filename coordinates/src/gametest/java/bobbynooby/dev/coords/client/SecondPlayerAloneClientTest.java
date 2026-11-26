@@ -27,7 +27,7 @@ import static bobbynooby.dev.coords.client.ClientKit.check;
 
 /**
  * A second player, a test player with no client of their own, joins beside a real client on a server with only YOLT
- * Coordinates, a chunk east of the one the client's stretch started in, so their own amount isn't the client's. The
+ * Coordinates, a chunk east of the one the client's stretch started in, with an amount of their own. The
  * client sees them at their real spot shifted by the client's own amount; then they step two blocks north, a move the
  * server sends as a step from where they were, and then twenty more, too far for a step, so the server sends where they
  * now are; the client sees them at each new real spot, shifted by the same amount.

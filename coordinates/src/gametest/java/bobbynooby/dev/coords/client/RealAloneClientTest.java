@@ -23,7 +23,7 @@ public class RealAloneClientTest implements FabricClientGameTest {
     private static final String OFFSET_ON = "Coordinate offset on: each player's X and Z are shifted";
     private static final String REAL_ON = "You see real coordinates from your next join, respawn or dimension change.";
     private static final String REAL_OFF = "You see shifted coordinates again from your next join, respawn or dimension change.";
-    // Real numbers at the moved spawn are this far from 0 at least, where shifted ones are within a chunk of it
+    // Real numbers at the moved spawn are this far from 0 at least
     private static final double FAR = 500.0;
 
     @Override
@@ -75,7 +75,7 @@ public class RealAloneClientTest implements FabricClientGameTest {
                 Offset shiftedAgain = ClientKit.offset(server, connection);
                 check(!shiftedAgain.isZero(), () -> "the op respawned with no shift after turning real coordinates off");
                 Vec3 shownAgain = ClientKit.checkShifted(ctx, server, connection, shiftedAgain, "after the next respawn");
-                ClientKit.checkArrivalChunk(ctx, "at the next respawn");
+                ClientKit.checkStartNearZero(ctx, "at the next respawn");
                 ClientKit.showF3(ctx);
                 ClientKit.checkF3Position(ctx, shownAgain, "shifted again");
                 ClientKit.screenshotWithChat(ctx, "coordinates-alone-shifted-again");

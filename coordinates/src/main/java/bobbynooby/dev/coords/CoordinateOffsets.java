@@ -46,6 +46,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.UnaryOperator;
+import java.util.random.RandomGenerator;
 
 /**
  * Gives each player's client its own shift of X and Z. Every game packet the server sends goes through outgoing, which
@@ -55,6 +56,8 @@ import java.util.function.UnaryOperator;
 public final class CoordinateOffsets {
     // How many times the border walls were rechecked. Only the tests read it.
     private static int borderRechecks;
+    // Where a test has frames take their random picks from, null for each thread's own
+    private static volatile @Nullable RandomGenerator testRandom;
 
     private CoordinateOffsets() {}
 
@@ -336,12 +339,26 @@ public final class CoordinateOffsets {
         return on() && !YoltCoordinates.isStandIn(player) && !YoltCoordinates.seesReal(player);
     }
 
-    /** The offset a frame starting now gives the player at this real spot. A random one when there is no spot to go by. */
+    /**
+     * The offset a frame starting now gives the player at this real spot, which their client is shown at a random spot
+     * near 0, 0. Any random offset when there is no spot to go by.
+     */
     static Offset frameOffset(ServerPlayer player, @Nullable Vec3 anchor) {
         if (!hidesFrom(player)) {
             return Offset.ZERO;
         }
-        return anchor == null ? Offset.random(ThreadLocalRandom.current()) : Offset.at(anchor.x, anchor.z);
+        RandomGenerator random = testRandom != null ? testRandom : ThreadLocalRandom.current();
+        return anchor == null ? Offset.random(random) : Offset.start(anchor.x, anchor.z, random);
+    }
+
+    /**
+     * For the tests: frames take their random picks from this generator from now on, so a seeded one gives the same
+     * offsets every run. Null puts back each thread's own. Returns the one in use before.
+     */
+    public static @Nullable RandomGenerator swapRandomForTesting(@Nullable RandomGenerator random) {
+        RandomGenerator before = testRandom;
+        testRandom = random;
+        return before;
     }
 
     /** A copy of a packet with no constructor to copy it by, made by writing it out and reading it back. */

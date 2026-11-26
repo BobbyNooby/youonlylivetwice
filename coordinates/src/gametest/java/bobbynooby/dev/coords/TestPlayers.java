@@ -46,6 +46,11 @@ final class TestPlayers {
      * that starts later, such as a respawn's.
      */
     static ServerPlayer join(GameTestHelper helper, String base, GameType mode, BlockPos relativePos) {
+        return joinAt(helper, base, mode, helper.absolutePos(relativePos));
+    }
+
+    /** The same at a spot in the world's own numbers, such as one near 0, 0, far from the test area. */
+    static ServerPlayer joinAt(GameTestHelper helper, String base, GameType mode, BlockPos spot) {
         if (base.length() > BASE_LIMIT) {
             throw new IllegalArgumentException("The base " + base + " is longer than " + BASE_LIMIT);
         }
@@ -57,7 +62,7 @@ final class TestPlayers {
         GameProfile profile = new GameProfile(UUID.randomUUID(), name);
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
         ServerPlayer player = new ServerPlayer(server, helper.getLevel(), profile, cookie.clientInformation());
-        player.snapTo(helper.absolutePos(relativePos), 0.0F, 0.0F);
+        player.snapTo(spot, 0.0F, 0.0F);
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         CHANNELS.put(profile.id(), new EmbeddedChannel(connection));
         server.getPlayerList().placeNewPlayer(connection, player, cookie);

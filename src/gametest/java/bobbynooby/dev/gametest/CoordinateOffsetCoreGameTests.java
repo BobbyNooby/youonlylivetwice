@@ -57,6 +57,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 
 // Each test joins a player whose packets it reads, so the class has a batch of its own. Creative, so a leave makes no
@@ -70,7 +71,7 @@ public class CoordinateOffsetCoreGameTests {
         try {
             BlockPos spot = helper.absolutePos(new BlockPos(1, 1, 1));
             Offset offset = CoordinateOffsets.offset(player);
-            helper.assertValueEqual(offset, Offset.at(spot.getX() + 0.5, spot.getZ() + 0.5), "offset at the join");
+            helper.assertValueEqual(offset, OffsetTestKit.startAt(spot.getX() + 0.5, spot.getZ() + 0.5), "offset at the join");
             helper.assertFalse(offset.isZero(), "the join got no offset");
             PositionMoveRotation sent = OffsetTestKit.last(helper, player, 0, ClientboundPlayerPositionPacket.class).change();
             helper.assertValueEqual(sent.position().x, player.getX() + offset.x(), "x of the join's teleport");
@@ -124,8 +125,10 @@ public class CoordinateOffsetCoreGameTests {
             back = OffsetTestKit.withCoordinates(
                     () -> TestPlayers.rejoin(helper.getLevel().getServer(), profile, GameType.CREATIVE, spot));
             Offset offset = CoordinateOffsets.offset(back);
-            helper.assertValueEqual(offset, Offset.at(spot.getX() + 0.5, spot.getZ() + 0.5), "offset at the rejoin");
+            helper.assertValueEqual(offset, OffsetTestKit.startAt(spot.getX() + 0.5, spot.getZ() + 0.5), "offset at the rejoin");
             helper.assertFalse(offset.equals(first), "the rejoin kept the first frame's offset " + first);
+            OffsetTestKit.assertNearZero(helper, OffsetTestKit.last(helper, back, 0, ClientboundPlayerPositionPacket.class)
+                    .change().position(), "the rejoin's start");
             ClientboundLoginPacket login = OffsetTestKit.last(helper, back, 0, ClientboundLoginPacket.class);
             helper.assertValueEqual(login.commonPlayerSpawnInfo().lastDeathLocation(),
                     Optional.of(GlobalPos.of(Level.OVERWORLD, new BlockPos(100 + offset.x(), 64, -200 + offset.z()))),
@@ -136,6 +139,37 @@ public class CoordinateOffsetCoreGameTests {
             }
             if (back != null) {
                 TestPlayers.leave(back);
+            }
+        }
+        helper.succeed();
+    }
+
+    // Two players who start in one real chunk, as at a shared spawn, are each shown their own start near 0, 0, so they
+    // get amounts of their own and can't compare numbers. Each frame takes its own picks from one seeded source.
+    @GameTest(environment = CORE)
+    public void playersWhoStartInOneChunkGetAmountsOfTheirOwn(GameTestHelper helper) {
+        BlockPos spot = new BlockPos(-210, 80, 145);
+        List<ServerPlayer> players = new ArrayList<>();
+        Runnable picksBack = OffsetTestKit.pickFrom(new Random(1));
+        try {
+            players.add(OffsetTestKit.joinNearTheCentre(helper, "coshare", GameType.CREATIVE, spot));
+            players.add(OffsetTestKit.joinNearTheCentre(helper, "coshare", GameType.CREATIVE, spot));
+            Random picks = new Random(1);
+            for (ServerPlayer player : players) {
+                helper.assertValueEqual(player.chunkPosition(), new ChunkPos(-14, 9), "the real chunk " + player.getPlainTextName()
+                        + " joined in");
+                Offset offset = CoordinateOffsets.offset(player);
+                helper.assertValueEqual(offset, Offset.start(player.getX(), player.getZ(), picks), "the offset of " + player.getPlainTextName());
+                Vec3 start = OffsetTestKit.last(helper, player, 0, ClientboundPlayerPositionPacket.class).change().position();
+                OffsetTestKit.assertNearZero(helper, start, "the start of " + player.getPlainTextName());
+            }
+            Offset first = CoordinateOffsets.offset(players.get(0));
+            helper.assertFalse(CoordinateOffsets.offset(players.get(1)).equals(first), "both players got the amount " + first);
+        } finally {
+            try {
+                picksBack.run();
+            } finally {
+                players.forEach(TestPlayers::leave);
             }
         }
         helper.succeed();
