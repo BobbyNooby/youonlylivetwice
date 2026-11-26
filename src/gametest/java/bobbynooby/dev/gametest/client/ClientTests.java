@@ -58,6 +58,11 @@ public final class ClientTests {
         return false;
     }
 
+    /** True when a filter is set, so only the tests it names run. */
+    public static boolean filtered() {
+        return !FILTER.isBlank();
+    }
+
     // A prefix no test's name starts with would run nothing and pass, so it fails the run at its first test instead
     private static void checkFilter() {
         List<String> names = FabricLoader.getInstance().getEntrypointContainers("fabric-client-gametest", Object.class).stream()
