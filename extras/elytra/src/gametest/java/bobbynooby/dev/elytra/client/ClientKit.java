@@ -112,6 +112,16 @@ final class ClientKit {
     private static final double SLIDE_MAX = 3.0;
     private static final int SLIDE_TICKS = 20;
     private static final double SAME = 1.0E-6;
+    // About half a second each way: a round trip of a little over that, with the server's own tick
+    private static final int LAG_TICKS = 10;
+    // By then the rocket's push is over and the glider is past the cap
+    private static final int ROCKET_TICKS = 6;
+    private static final float CLIMB = -30.0F;
+    private static final int CLIMB_TICKS = 100;
+    // A shallow glide down from this high lands within a few seconds, and gently
+    private static final int LANDING_HEIGHT = 12;
+    private static final float SHALLOW = 15.0F;
+    private static final int SLIDE_FOLLOW = 40;
 
     // Not the mod's own logger, whose lines a test reads
     static final org.slf4j.Logger LOGGER = LoggerFactory.getLogger("YOLT Elytra client tests");
@@ -411,6 +421,151 @@ final class ClientKit {
         Vec3 at = ctx.computeOnClient(mc -> mc.player.position());
         check(at.subtract(home).horizontalDistance() < SAME, () -> "the client is at " + at + " after a correction "
                 + "followed by a teleport to " + home);
+    }
+
+    // How far up a glider climbs, pulled up after a rocket, the corrections it took meanwhile, and each tick's speeds and
+    // height
+    private record Climb(String name, double height, int corrections, List<String> samples) {}
+
+    // How far a glider slid from where it landed, the corrections it took in all and after it landed, and each tick's
+    // speed
+    private record Slide(String name, double blocks, int corrections, int afterLanding, List<String> samples) {}
+
+    /**
+     * The speed cap on a connection with lag, made by holding back every position packet LAG_TICKS client ticks, so
+     * each correction lands about that much after the move it answers. A rocket from a slow level glide, then a pull-up
+     * to CLIMB: how high the glider climbs with the cap and without it. And a rocket, then a shallow glide down to the
+     * ground: how far the glider slides once it has landed. Each with no lag too, for comparison. The numbers are logged.
+     * With lag the cap never takes the glider higher than no cap, and no more than one correction reaches it once it
+     * has landed.
+     */
+    static void checkLag(ClientGameTestContext ctx, TestServerContext server, TestServerConnection connection, Vec3 home) {
+        List<Climb> climbs = new ArrayList<>();
+        List<Slide> slides = new ArrayList<>();
+        for (int lag : new int[] {0, LAG_TICKS}) {
+            climbs.add(climb(ctx, server, connection, home, CUTOFF_ONLY, lag, "no cap, lag " + lag));
+            climbs.add(climb(ctx, server, connection, home, ElytraSettings.DEFAULTS, lag, "capped, lag " + lag));
+            slides.add(slide(ctx, server, connection, home, lag, "capped, lag " + lag));
+        }
+        for (Climb climb : climbs) {
+            LOGGER.info("Climb {}: {} blocks up, {} corrections taken", climb.name(),
+                    String.format(Locale.ROOT, "%.2f", climb.height()), climb.corrections());
+        }
+        for (Slide slide : slides) {
+            LOGGER.info("Landing {}: slid {} blocks, {} corrections taken, {} of them after it landed", slide.name(),
+                    String.format(Locale.ROOT, "%.2f", slide.blocks()), slide.corrections(), slide.afterLanding());
+        }
+        // With lag a correction lands after the glider has slowed. Only one is ever on its way, so the cap never lifts
+        // the glider higher than no cap would, and at most one reaches it once it has landed. With a correction for
+        // every move both failed here: 62.32 blocks up against 61.81, and 10 corrections after the landing.
+        Climb capped = climbs.get(3);
+        Climb free = climbs.get(2);
+        check(capped.height() <= free.height(), () -> "with lag the capped glider climbed " + capped.height()
+                + " blocks, past the " + free.height() + " it climbed with no cap: " + capped.samples());
+        Slide lagged = slides.get(1);
+        check(lagged.afterLanding() <= 1, () -> "with lag the glider took " + lagged.afterLanding()
+                + " corrections after it landed: " + lagged.samples());
+    }
+
+    private static Climb climb(ClientGameTestContext ctx, TestServerContext server, TestServerConnection connection,
+                               Vec3 home, ElytraSettings settings, int lag, String name) {
+        Runnable putBack = server.computeOnServer(s -> ClientBridge.use(settings));
+        List<String> samples = new ArrayList<>();
+        double top = 0.0;
+        try {
+            rocketGlide(ctx, server, connection, home, HIGH, lag);
+            double from = ctx.computeOnClient(mc -> mc.player.getY());
+            ctx.runOnClient(mc -> {
+                mc.player.setXRot(CLIMB);
+                mc.player.xRotO = CLIMB;
+            });
+            for (int tick = 1; tick <= CLIMB_TICKS; tick++) {
+                ctx.waitTick();
+                double height = ctx.computeOnClient(mc -> mc.player.getY()) - from;
+                double speed = ctx.computeOnClient(ClientKit::speed);
+                double vertical = ctx.computeOnClient(mc -> mc.player.getDeltaMovement().y * TICKS_PER_SECOND);
+                samples.add(String.format(Locale.ROOT, "%d:%.2f/%.2f/%.2f", tick, speed, vertical, height));
+                top = Math.max(top, height);
+            }
+        } finally {
+            ctx.runOnClient(mc -> PositionDelay.set(0));
+            ctx.waitTicks(2);
+            server.runOnServer(s -> putBack.run());
+        }
+        int corrections = corrections(ctx);
+        LOGGER.info("Climb {}, speed across, vertical speed in m/s and height each tick: {}", name, samples);
+        land(ctx, server, connection, home);
+        return new Climb(name, top, corrections, List.copyOf(samples));
+    }
+
+    private static Slide slide(ClientGameTestContext ctx, TestServerContext server, TestServerConnection connection,
+                               Vec3 home, int lag, String name) {
+        Runnable putBack = server.computeOnServer(s -> ClientBridge.use(ElytraSettings.DEFAULTS));
+        List<String> samples = new ArrayList<>();
+        Vec3 landed = null;
+        Vec3 last = null;
+        int beforeLanding = 0;
+        try {
+            rocketGlide(ctx, server, connection, home, LANDING_HEIGHT, lag);
+            ctx.runOnClient(mc -> {
+                mc.player.setXRot(SHALLOW);
+                mc.player.xRotO = SHALLOW;
+            });
+            int after = 0;
+            for (int tick = 1; tick <= LANDING_TIMEOUT && after < SLIDE_FOLLOW; tick++) {
+                ctx.waitTick();
+                boolean ground = ctx.computeOnClient(mc -> mc.player.onGround());
+                double speed = ctx.computeOnClient(ClientKit::speed);
+                samples.add(String.format(Locale.ROOT, "%d:%.2f%s", tick, speed, ground ? "L" : ""));
+                last = ctx.computeOnClient(mc -> mc.player.position());
+                if (ground && landed == null) {
+                    landed = last;
+                    beforeLanding = corrections(ctx);
+                }
+                if (landed != null) {
+                    after++;
+                }
+            }
+        } finally {
+            ctx.runOnClient(mc -> PositionDelay.set(0));
+            ctx.waitTicks(2);
+            server.runOnServer(s -> putBack.run());
+        }
+        Vec3 from = landed;
+        check(from != null, () -> "the glider never landed " + name + ": " + samples);
+        int corrections = corrections(ctx);
+        LOGGER.info("Landing {}, speed across in m/s each tick, L on the ground: {}", name, samples);
+        land(ctx, server, connection, home);
+        return new Slide(name, last.subtract(from).horizontalDistance(), corrections, corrections - beforeLanding,
+                List.copyOf(samples));
+    }
+
+    // A level glide this high over home, slow, with lag from here on, then one rocket, followed until its push is over
+    private static void rocketGlide(ClientGameTestContext ctx, TestServerContext server, TestServerConnection connection,
+                                    Vec3 home, int height, int lag) {
+        server.runOnServer(s -> {
+            ServerPlayer player = connection.getServerPlayer();
+            player.setHealth(player.getMaxHealth());
+            player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
+            player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.FIREWORK_ROCKET, ROCKETS));
+        });
+        waitForRockets(ctx, ROCKETS, "before a glide with lag " + lag);
+        startGlide(ctx, server, connection, home, height, LEVEL);
+        waitOnClient(ctx, LONG_TIMEOUT, mc -> gravityIs(mc, true), mc -> gravity(mc) + " while it glides");
+        waitOnServer(server, LONG_TIMEOUT, s -> !YoltElytra.pastCutoff(connection.getServerPlayer()),
+                s -> "the server sees the client past the cut-off before the rocket with lag " + lag);
+        ctx.runOnClient(mc -> {
+            CorrectionProbe.clear();
+            PositionDelay.set(lag);
+        });
+        ctx.getInput().pressKey(options -> options.keyUse);
+        ctx.waitTicks(ROCKET_TICKS);
+    }
+
+    // The corrections the client has taken since the probe was last cleared
+    private static int corrections(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> (int) CorrectionProbe.taken().stream()
+                .filter(packet -> packet.id() == Integer.MAX_VALUE).count());
     }
 
     private static Vec3 waitingAt(ServerPlayer player) {
