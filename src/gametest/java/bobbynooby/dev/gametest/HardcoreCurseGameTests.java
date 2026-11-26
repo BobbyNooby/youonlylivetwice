@@ -727,9 +727,9 @@ public class HardcoreCurseGameTests {
         helper.succeed();
     }
 
-    // A player who left from the death screen, kept out by the lockout and let back by a revive paper joins still dead,
-    // as on a YOLT server with the defaults. The join is behind the death screen, so nothing is told there, and the
-    // heart the death took is told once, at the respawn.
+    // A player who left from the death screen, kept out by the lockout and let back by a revive paper joins still dead.
+    // Their client then asks to respawn: by itself with immediate respawn on, as YOLT ships, or from the death screen
+    // with it off. Nothing is told at the join, and the heart the death took is told once, at the respawn.
     @GameTest(environment = CURSE_LOCKOUT)
     public void curse2ADeadJoinIsToldAtTheRespawnNotTheJoin(GameTestHelper helper) throws IOException {
         MinecraftServer server = helper.getLevel().getServer();
