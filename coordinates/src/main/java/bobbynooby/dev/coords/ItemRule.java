@@ -81,9 +81,13 @@ public final class ItemRule {
         return Collections.unmodifiableMap(COMPONENTS);
     }
 
-    /** The stack as the client is sent it: the very stack when none of its own components holds a position. */
+    /**
+     * The stack as the client is sent it, its spots shifted as in the Overworld (Frame.forItems): the very stack when none
+     * of its own components holds a position.
+     */
     public static ItemStack shift(ItemStack stack, Frame frame) {
-        if (frame.isZero()) {
+        Frame items = frame.forItems();
+        if (items.isZero()) {
             return stack;
         }
         DataComponentPatch patch = stack.getComponentsPatch();
@@ -92,14 +96,17 @@ public final class ItemRule {
         }
         ItemStack copy = null;
         for (Rule<?> rule : RULES) {
-            copy = apply(rule, stack, patch, frame, copy);
+            copy = apply(rule, stack, patch, items, copy);
         }
         return copy != null ? copy : stack;
     }
 
-    /** The same for an item held inside another, which is a template: the very template when nothing in it moves. */
+    /**
+     * The same for an item held inside another or shown in text, which is a template: the very template when nothing in
+     * it moves.
+     */
     public static ItemStackTemplate shift(ItemStackTemplate template, Frame frame) {
-        DataComponentPatch patch = shift(template.components(), frame);
+        DataComponentPatch patch = shift(template.components(), frame.forItems());
         return patch == template.components() ? template : new ItemStackTemplate(template.item(), template.count(), patch);
     }
 

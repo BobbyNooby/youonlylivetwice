@@ -18,7 +18,8 @@ import java.util.Set;
  * Finds the positions vanilla puts in the NBT a client can be sent: a block position saved as three ints under a key
  * ending in "pos" or under one of a few other names, three doubles under a key ending in "pos", such as an entity's Pos,
  * a breeze's jump target in its brain, and the x and z of each map decoration on an item. A position under any other key
- * goes out as it is. A "pos" saved with its dimension beside it is shifted as a spot in that dimension.
+ * goes out as it is. A "pos" saved with its dimension beside it is shifted as a spot in that dimension, and one in an
+ * item's components as an item's spots are.
  */
 public final class NbtRule {
     // Vanilla's block positions under keys that don't end in "pos": an end gateway's exit, a leash knot, and where a
@@ -32,6 +33,9 @@ public final class NbtRule {
     // How a spot that names its dimension is saved: the dimension's name and a block position
     private static final String GLOBAL_POS = "pos";
     private static final String DIMENSION = "dimension";
+    // Where an item saved as NBT keeps what it holds, and a block entity what it kept of the item it was placed from.
+    // Spots in it are an item's, shifted as items are (Frame.forItems).
+    private static final String ITEM_COMPONENTS = "components";
 
     private NbtRule() {}
 
@@ -80,6 +84,8 @@ public final class NbtRule {
                     ListTag pos = (ListTag) value;
                     pos.set(0, DoubleTag.valueOf(offset.shiftX(pos.getDoubleOr(0, 0.0))));
                     pos.set(2, DoubleTag.valueOf(offset.shiftZ(pos.getDoubleOr(2, 0.0))));
+                } else if (key.equals(ITEM_COMPONENTS)) {
+                    shiftInPlace(value, frame.forItems());
                 } else {
                     shiftInPlace(value, frame);
                 }

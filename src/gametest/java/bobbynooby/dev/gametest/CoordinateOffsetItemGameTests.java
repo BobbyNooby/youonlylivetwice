@@ -1,6 +1,7 @@
 package bobbynooby.dev.gametest;
 
 import bobbynooby.dev.coords.CoordinateOffsets;
+import bobbynooby.dev.coords.Frame;
 import bobbynooby.dev.coords.ItemRule;
 import bobbynooby.dev.coords.Offset;
 import bobbynooby.dev.graves.Grave;
@@ -24,6 +25,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.HashedPatchMap;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundExplodePacket;
@@ -67,9 +69,12 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.BlockEntityTypes;
+import net.minecraft.world.level.block.entity.CampfireBlockEntity;
 import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
 import net.minecraft.world.phys.Vec3;
 
@@ -87,6 +92,7 @@ public class CoordinateOffsetItemGameTests {
     private static final BlockPos TARGET = new BlockPos(9_001, 64, 77);
     private static final BlockPos GRAVE = new BlockPos(-4_321, 70, 1_234);
     private static final BlockPos NETHER_TARGET = new BlockPos(-1_250, 40, 2_222);
+    private static final BlockPos END_TARGET = new BlockPos(-77, 60, 140);
 
     @GameTest(environment = ITEMS)
     public void compassInTheInventoryShifted(GameTestHelper helper) {
@@ -451,6 +457,139 @@ public class CoordinateOffsetItemGameTests {
         helper.succeed();
     }
 
+    // A spot inside an item names no dimension, and the item can be carried anywhere, so it is shown as in the Overworld:
+    // by the frame's offset there, and elsewhere by the Overworld's hidden away amount, never by the frame's own offset,
+    // which in the End the main island gives away. A spot that names its dimension keeps that dimension's amount.
+    @GameTest(environment = ITEMS)
+    public void itemSpotsInTheEndUseTheOverworldsAmount(GameTestHelper helper) {
+        assertItemSpotsAsInTheOverworld(helper, "ciitemend", Level.END);
+        helper.succeed();
+    }
+
+    @GameTest(environment = ITEMS)
+    public void itemSpotsInTheNetherUseTheOverworldsAmount(GameTestHelper helper) {
+        assertItemSpotsAsInTheOverworld(helper, "ciitemnether", Level.NETHER);
+        helper.succeed();
+    }
+
+    @GameTest(environment = ITEMS)
+    public void itemSpotsInTheOverworldUseTheFramesOffset(GameTestHelper helper) {
+        assertItemSpotsAsInTheOverworld(helper, "ciitemhome", Level.OVERWORLD);
+        helper.succeed();
+    }
+
+    // Items a block entity shows are NBT in its update tag, and their spots are shown as an item's are. The block's own
+    // spot is in the dimension the client is in, so it keeps the frame's offset.
+    @GameTest(environment = ITEMS)
+    public void itemSpotsOnACampfireInTheEndUseTheOverworldsAmount(GameTestHelper helper) {
+        ServerPlayer player = joinIn(helper, "ciitemfire", Level.END);
+        try {
+            Frame frame = OffsetTestKit.assertDistinctOffsets(helper, player);
+            BlockPos at = new BlockPos(2, 1, 2);
+            helper.setBlock(at, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, false));
+            CampfireBlockEntity campfire = (CampfireBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(at));
+            campfire.getItems().set(0, beeNest(TARGET));
+            campfire.getItems().set(1, compassIn(Level.END, END_TARGET));
+            int mark = OffsetTestKit.mark(player);
+            player.connection.send(ClientboundBlockEntityDataPacket.create(campfire));
+
+            ClientboundBlockEntityDataPacket sent = OffsetTestKit.last(helper, player, mark, ClientboundBlockEntityDataPacket.class);
+            helper.assertValueEqual(sent.getPos(), frame.offset().shift(campfire.getBlockPos()), "the campfire's spot");
+            CompoundTag nest = sent.getTag().getListOrEmpty("Items").getCompoundOrEmpty(0).getCompoundOrEmpty("components");
+            CompoundTag bee = nest.getListOrEmpty("minecraft:bees").getCompoundOrEmpty(0).getCompoundOrEmpty("entity_data");
+            helper.assertValueEqual(posIn(bee, "flower_pos"), frame.offsetIn(Level.OVERWORLD).shift(TARGET),
+                    "the flower of a bee in a nest on the campfire");
+            CompoundTag compass = sent.getTag().getListOrEmpty("Items").getCompoundOrEmpty(1).getCompoundOrEmpty("components");
+            helper.assertValueEqual(posIn(compass.getCompoundOrEmpty("minecraft:lodestone_tracker").getCompoundOrEmpty("target"), "pos"),
+                    frame.offset().shift(END_TARGET), "the target of an End compass on the campfire");
+        } finally {
+            TestPlayers.leave(player);
+        }
+        helper.succeed();
+    }
+
+    // A creative client in the End sends back the items it was shown, and the server reads their spots back to the real ones
+    @GameTest(environment = ITEMS)
+    public void creativeRoundTripInTheEndKeepsItemSpots(GameTestHelper helper) {
+        ServerPlayer player = joinIn(helper, "ciitemback", Level.END);
+        try {
+            Frame frame = OffsetTestKit.assertDistinctOffsets(helper, player);
+            TestPlayers.receive(player, new ServerboundSetCreativeModeSlotPacket(36, beeNest(frame.offsetIn(Level.OVERWORLD).shift(TARGET))));
+            TestPlayers.receive(player, new ServerboundSetCreativeModeSlotPacket(37, compassIn(Level.END, frame.offset().shift(END_TARGET))));
+            helper.assertValueEqual(flowerOf(player.inventoryMenu.getSlot(36).getItem()), TARGET, "the flower the server keeps");
+            helper.assertValueEqual(player.inventoryMenu.getSlot(37).getItem().get(DataComponents.LODESTONE_TRACKER).target(),
+                    Optional.of(GlobalPos.of(Level.END, END_TARGET)), "the End compass's target the server keeps");
+        } finally {
+            TestPlayers.leave(player);
+        }
+        helper.succeed();
+    }
+
+    // The client hashes the bee nest as it was shown in the End, and the click still matches the server's stack
+    @GameTest(environment = ITEMS)
+    public void clickHashMatchesAnItemShownInTheEnd(GameTestHelper helper) {
+        ServerPlayer player = joinIn(helper, "ciitemclick", Level.END);
+        try {
+            Frame frame = OffsetTestKit.assertDistinctOffsets(helper, player);
+            player.getInventory().setItem(9, beeNest(TARGET));
+            player.inventoryMenu.sendAllDataToRemote();
+            HashedStack carried = HashedStack.create(beeNest(frame.offsetIn(Level.OVERWORLD).shift(TARGET)), clientHasher(player));
+            Int2ObjectMap<HashedStack> changed = new Int2ObjectOpenHashMap<>();
+            changed.put(9, HashedStack.EMPTY);
+            int mark = OffsetTestKit.mark(player);
+            TestPlayers.receive(player, new ServerboundContainerClickPacket(player.inventoryMenu.containerId,
+                    player.inventoryMenu.getStateId(), (short) 9, (byte) 0, ContainerInput.PICKUP, changed, carried));
+
+            helper.assertTrue(player.inventoryMenu.getCarried().is(Items.BEE_NEST), "the click did not pick the nest up");
+            helper.assertTrue(OffsetTestKit.sent(player, mark, ClientboundContainerSetSlotPacket.class).isEmpty(),
+                    "a slot was sent again after the click");
+            helper.assertTrue(OffsetTestKit.sent(player, mark, ClientboundSetCursorItemPacket.class).isEmpty(),
+                    "the cursor was sent again after the click");
+        } finally {
+            TestPlayers.leave(player);
+        }
+        helper.succeed();
+    }
+
+    // A bee nest, an explorer map and custom data, each with a spot and no dimension, and compasses whose targets name one
+    private static void assertItemSpotsAsInTheOverworld(GameTestHelper helper, String name, ResourceKey<Level> dimension) {
+        ServerPlayer player = joinIn(helper, name, dimension);
+        try {
+            Frame frame = OffsetTestKit.assertDistinctOffsets(helper, player);
+            helper.assertValueEqual(frame.dimension(), dimension, "the frame's dimension");
+            Offset items = frame.offsetIn(Level.OVERWORLD);
+            ItemStack map = new ItemStack(Items.FILLED_MAP);
+            map.set(DataComponents.MAP_DECORATIONS, MapDecorations.EMPTY
+                    .withDecoration("+", new MapDecorations.Entry(MapDecorationTypes.RED_X, TARGET.getX() + 0.5, TARGET.getZ(), 90.0F)));
+            ItemStack custom = new ItemStack(Items.PAPER);
+            custom.set(DataComponents.CUSTOM_DATA, CustomData.of(posTag("marked_pos", TARGET)));
+            List<ItemStack> stacks = List.of(beeNest(TARGET), map, custom, compass(TARGET), compassIn(Level.NETHER, NETHER_TARGET),
+                    compassIn(Level.END, END_TARGET));
+            int mark = OffsetTestKit.mark(player);
+            player.connection.send(new ClientboundContainerSetContentPacket(0, 1, stacks, ItemStack.EMPTY));
+
+            List<ItemStack> sent = OffsetTestKit.last(helper, player, mark, ClientboundContainerSetContentPacket.class).items();
+            helper.assertValueEqual(flowerOf(sent.get(0)), items.shift(TARGET), "a bee's flower");
+            helper.assertValueEqual(sent.get(1).get(DataComponents.MAP_DECORATIONS).decorations().get("+"),
+                    new MapDecorations.Entry(MapDecorationTypes.RED_X, items.shiftX(TARGET.getX() + 0.5), items.shiftZ(TARGET.getZ()), 90.0F),
+                    "an explorer map's marker");
+            helper.assertValueEqual(posIn(sent.get(2).get(DataComponents.CUSTOM_DATA).copyTag(), "marked_pos"), items.shift(TARGET),
+                    "custom data");
+            helper.assertValueEqual(sent.get(3).get(DataComponents.LODESTONE_TRACKER).target(),
+                    Optional.of(GlobalPos.of(Level.OVERWORLD, items.shift(TARGET))), "an Overworld compass's target");
+            for (int i = 4; i < 6; i++) {
+                GlobalPos real = stacks.get(i).get(DataComponents.LODESTONE_TRACKER).target().orElseThrow();
+                helper.assertValueEqual(sent.get(i).get(DataComponents.LODESTONE_TRACKER).target(), Optional.of(frame.shift(real)),
+                        "the target of a compass in " + real.dimension().identifier());
+            }
+            if (dimension != Level.OVERWORLD) {
+                helper.assertFalse(flowerOf(sent.get(0)).equals(frame.offset().shift(TARGET)), "a bee's flower went out in the frame's offset");
+            }
+        } finally {
+            TestPlayers.leave(player);
+        }
+    }
+
     @GameTest(environment = ITEMS)
     public void plainStacksUntouched(GameTestHelper helper) {
         ServerPlayer player = OffsetTestKit.join(helper, "ciplainstack", GameType.CREATIVE);
@@ -584,18 +723,38 @@ public class CoordinateOffsetItemGameTests {
 
     // Joined in the overworld, then taken to the nether, where the client has accepted the arrival
     private static ServerPlayer joinInTheNether(GameTestHelper helper, String name) {
-        ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
-        helper.assertTrue(nether != null, "no nether to go to");
+        return joinIn(helper, name, Level.NETHER);
+    }
+
+    // Joined in the overworld, then taken to this dimension, where the client has accepted the arrival
+    private static ServerPlayer joinIn(GameTestHelper helper, String name, ResourceKey<Level> dimension) {
         ServerPlayer player = OffsetTestKit.join(helper, name, GameType.CREATIVE);
+        if (dimension == Level.OVERWORLD) {
+            return player;
+        }
         try {
-            OffsetTestKit.withCoordinates(() -> player.teleportTo(nether, 37.5, 64.0, -50.5, Set.of(), 0.0F, 0.0F, true));
-            helper.assertTrue(player.level() == nether, "the player did not reach the nether");
+            ServerLevel level = helper.getLevel().getServer().getLevel(dimension);
+            helper.assertTrue(level != null, "no " + dimension.identifier() + " to go to");
+            Vec3 to = dimension == Level.END ? new Vec3(41.5, 64.0, 23.5) : new Vec3(37.5, 64.0, -50.5);
+            OffsetTestKit.withCoordinates(() -> player.teleportTo(level, to.x, to.y, to.z, Set.of(), 0.0F, 0.0F, true));
+            helper.assertTrue(player.level() == level, "the player did not reach " + dimension.identifier());
             OffsetTestKit.settle(helper, player);
         } catch (RuntimeException | Error e) {
             TestPlayers.leave(player);
             throw e;
         }
         return player;
+    }
+
+    private static ItemStack beeNest(BlockPos flower) {
+        ItemStack nest = new ItemStack(Items.BEE_NEST);
+        nest.set(DataComponents.BEES, new Bees(List.of(new BeehiveBlockEntity.Occupant(
+                TypedEntityData.<EntityType<?>>of(EntityTypes.BEE, posTag("flower_pos", flower)), 20, 600))));
+        return nest;
+    }
+
+    private static BlockPos flowerOf(ItemStack nest) {
+        return posIn(nest.get(DataComponents.BEES).bees().getFirst().entityData().copyTagWithoutId(), "flower_pos");
     }
 
     // The way the server hashes a player's components for the clicks it checks
