@@ -14,6 +14,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -284,12 +285,15 @@ public class HardcoreSlowGameTests {
                     List<ClientboundPlayerPositionPacket> sent = OffsetTestKit.sent(player, mark,
                             ClientboundPlayerPositionPacket.class);
                     helper.assertValueEqual(sent.size(), 1, "position packets after a slowed sprint-jump");
-                    helper.assertValueEqual(sent.getFirst().id(), Integer.MAX_VALUE, "the correction's id");
+                    helper.assertValueEqual(sent.getFirst().id(), -1, "the correction's id");
                     helper.assertValueEqual(sent.getFirst().change().position(), Vec3.ZERO, "the correction's step");
                     Vec3 velocity = sent.getFirst().change().deltaMovement();
                     helper.assertTrue(velocity.distanceTo(new Vec3(0.0, 0.0, held)) < 1e-6,
                             "the velocity sent is " + velocity + ", not " + held + " south");
 
+                    // Answered, as a client answers it, so only the switch can keep the next jump from a correction
+                    TestPlayers.receive(player, new ServerboundAcceptTeleportationPacket(-1, player.getX(), player.getY(),
+                            player.getZ(), player.getYRot(), player.getXRot()));
                     slow.jumps = false;
                     mark = OffsetTestKit.mark(player);
                     jump(player);

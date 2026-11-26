@@ -74,7 +74,7 @@ class HardcoreJumpHoldTest {
     @Test
     void theCorrectionSetsOnlyTheHorizontalVelocity() {
         ClientboundPlayerPositionPacket packet = JumpHold.correction(new Vec3(0.075, 0.0, -0.1));
-        assertEquals(Integer.MAX_VALUE, packet.id(), "the id");
+        assertEquals(-1, packet.id(), "the id");
         assertEquals(EnumSet.of(Relative.X, Relative.Y, Relative.Z, Relative.Y_ROT, Relative.X_ROT, Relative.DELTA_Y),
                 EnumSet.copyOf(packet.relatives()), "what stays as the client has it");
         assertEquals(Vec3.ZERO, packet.change().position(), "the step");

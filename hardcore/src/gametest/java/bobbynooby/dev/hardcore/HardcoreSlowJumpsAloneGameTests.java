@@ -1,5 +1,6 @@
 package bobbynooby.dev.hardcore;
 
+import com.mojang.authlib.GameProfile;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -31,6 +32,8 @@ public class HardcoreSlowJumpsAloneGameTests {
     private static final Vec3 JUMP = new Vec3(0.0, 0.42, 0.4297);
     // A player's base movement speed is a float's 0.1, a little over the double's
     private static final double CLOSE = 1.0E-6;
+    // The id of the hold's corrections, which the server never waits for
+    private static final int CORRECTION_ID = -1;
 
     // A player in the game, with a slowdown of the test's own on them alone, sprinting or not, whose client has taken
     // the join's teleport
@@ -54,6 +57,13 @@ public class HardcoreSlowJumpsAloneGameTests {
         return new Hopper(player, takeOff);
     }
 
+    // A slowdown of the test's on the player already, sprinting, with the join's teleport taken
+    private static void held(ServerPlayer player) {
+        Slowdowns.refresh(player);
+        player.setSprinting(true);
+        TestPlayers.acceptTeleport(player);
+    }
+
     // As the server's move handler takes a client's move: whether it ended on the ground, and how far it went
     private static void move(ServerPlayer player, boolean onGround, Vec3 movement) {
         player.setOnGround(onGround);
@@ -61,8 +71,10 @@ public class HardcoreSlowJumpsAloneGameTests {
     }
 
     // The jump's move gets a correction that sets the speed across the ground, the way the player goes, so the next move
-    // is the hold. A move at the hold is held again, one under it is left alone, and landing ends it: neither a move on
-    // the ground nor a fast one in the air after it is held. The server's own place and teleports are left alone.
+    // is the hold. The server only sees a move a while after the client made it, so the next correction waits for the
+    // client's answer to this one and a move after it: a move at the hold that came in first gets nothing, the next one
+    // at the hold after the answer is held again, one under it is left alone, and landing ends it: neither a move on the
+    // ground nor a fast one in the air after it is held. The server's own place and teleports are left alone.
     @GameTest
     public void aSlowedSprintJumpIsHeldThroughTheAir(GameTestHelper helper) {
         Hopper hopper = hopper(helper, "HeldHop", GameType.SURVIVAL, SLOWED, true);
@@ -78,7 +90,7 @@ public class HardcoreSlowJumpsAloneGameTests {
             List<ClientboundPlayerPositionPacket> sent = TestPlayers.positionPackets(player, mark);
             helper.assertValueEqual(sent.size(), 1, "position packets after the jump's move");
             ClientboundPlayerPositionPacket correction = sent.getFirst();
-            helper.assertValueEqual(correction.id(), Integer.MAX_VALUE, "the correction's id");
+            helper.assertValueEqual(correction.id(), CORRECTION_ID, "the correction's id");
             helper.assertValueEqual(EnumSet.copyOf(correction.relatives()), EnumSet.of(Relative.X, Relative.Y,
                     Relative.Z, Relative.Y_ROT, Relative.X_ROT, Relative.DELTA_Y), "what the client keeps");
             helper.assertValueEqual(correction.change().position(), Vec3.ZERO, "the correction's step");
@@ -89,7 +101,13 @@ public class HardcoreSlowJumpsAloneGameTests {
                     "the velocity sent is " + velocity + ", not " + HELD_VELOCITY + " south");
 
             move(player, false, new Vec3(HOLD * 0.6, 0.25, HOLD * 0.8));
-            helper.assertValueEqual(TestPlayers.positionPackets(player, mark).size(), 2, "position packets after a move at the hold");
+            helper.assertValueEqual(TestPlayers.positionPackets(player, mark).size(), 1,
+                    "position packets after a move at the hold from before the answer");
+            TestPlayers.accept(player, CORRECTION_ID);
+            move(player, false, new Vec3(HOLD * 0.6, 0.25, HOLD * 0.8));
+            helper.assertValueEqual(TestPlayers.positionPackets(player, mark).size(), 2,
+                    "position packets after a move at the hold after the answer");
+            TestPlayers.accept(player, CORRECTION_ID);
             move(player, false, new Vec3(0.0, 0.1, HOLD * 0.8));
             helper.assertValueEqual(TestPlayers.positionPackets(player, mark).size(), 2, "position packets after a move under the hold");
             move(player, true, JUMP.multiply(1.0, 0.0, 1.0));
@@ -102,6 +120,118 @@ public class HardcoreSlowJumpsAloneGameTests {
             hopper.leave();
         }
         helper.succeed();
+    }
+
+    // Only the accept of this mod's own correction ends its wait: not one of YOLT Elytra's, whose id is
+    // Integer.MAX_VALUE, nor one of an id the server doesn't wait for
+    @GameTest
+    public void anotherAcceptLeavesTheWait(GameTestHelper helper) {
+        Hopper hopper = hopper(helper, "OtherHop", GameType.SURVIVAL, SLOWED, true);
+        try {
+            ServerPlayer player = hopper.player();
+            int mark = TestPlayers.mark(player);
+            player.jumpFromGround();
+            move(player, false, JUMP);
+            TestPlayers.accept(player, Integer.MAX_VALUE);
+            TestPlayers.accept(player, TestPlayers.lastTeleport(player) + 5);
+            move(player, false, JUMP);
+            helper.assertValueEqual(TestPlayers.positionPackets(player, mark).size(), 1, "position packets after other accepts");
+        } finally {
+            hopper.leave();
+        }
+        helper.succeed();
+    }
+
+    // The client answers a correction before a teleport sent after it, and the server takes no move until the
+    // teleport's accept, so every move after that is new: the teleport ends the wait
+    @GameTest
+    public void aTeleportEndsTheWait(GameTestHelper helper) {
+        Hopper hopper = hopper(helper, "MovedHop", GameType.SURVIVAL, SLOWED, true);
+        try {
+            ServerPlayer player = hopper.player();
+            int mark = TestPlayers.mark(player);
+            player.jumpFromGround();
+            move(player, false, JUMP);
+            Vec3 to = player.position().add(0.0, 1.0, 0.0);
+            player.teleportTo(helper.getLevel(), to.x, to.y, to.z, Set.of(), 0.0F, 0.0F, true);
+            move(player, false, Vec3.ZERO);
+            TestPlayers.acceptTeleport(player);
+            move(player, false, JUMP);
+            List<ClientboundPlayerPositionPacket> sent = TestPlayers.positionPackets(player, mark);
+            helper.assertValueEqual(sent.stream().filter(packet -> packet.id() == CORRECTION_ID).count(), 2L,
+                    "corrections once the teleport was accepted");
+        } finally {
+            hopper.leave();
+        }
+        helper.succeed();
+    }
+
+    // A player who comes back is a new player, who waits for no answer the one who left was owed
+    @GameTest
+    public void aRejoinStartsWithNoWait(GameTestHelper helper) {
+        GameProfile profile = TestPlayers.profile("BackHop");
+        ServerPlayer first = TestPlayers.join(helper, profile, GameType.SURVIVAL, AT);
+        Runnable takeOff = Slowdowns.registerForTesting("test", other -> other.getUUID().equals(profile.id()) ? SLOWED : 0.0);
+        ServerPlayer again = null;
+        try {
+            held(first);
+            int firstMark = TestPlayers.mark(first);
+            first.jumpFromGround();
+            move(first, false, JUMP);
+            helper.assertValueEqual(TestPlayers.positionPackets(first, firstMark).size(), 1, "position packets before leaving");
+            TestPlayers.leave(first);
+            first = null;
+            again = TestPlayers.join(helper, profile, GameType.SURVIVAL, AT);
+            held(again);
+            int mark = TestPlayers.mark(again);
+            again.jumpFromGround();
+            move(again, false, JUMP);
+            helper.assertValueEqual(TestPlayers.positionPackets(again, mark).size(), 1, "position packets after the rejoin");
+        } finally {
+            try {
+                takeOff.run();
+            } finally {
+                TestPlayers.leave(first);
+                TestPlayers.leave(again);
+            }
+        }
+        helper.succeed();
+    }
+
+    // A vanilla client answers every correction, but one that never does isn't waited for past two seconds
+    @GameTest(maxTicks = 60)
+    public void anUnansweredCorrectionIsWaitedForTwoSeconds(GameTestHelper helper) {
+        Hopper hopper = hopper(helper, "LimitHop", GameType.SURVIVAL, SLOWED, true);
+        Vec3 atHold = new Vec3(0.0, 0.1, HOLD);
+        try {
+            ServerPlayer player = hopper.player();
+            int mark = TestPlayers.mark(player);
+            player.jumpFromGround();
+            move(player, false, JUMP);
+            helper.runAfterDelay(InFlight.LIMIT_TICKS - 2, () -> {
+                try {
+                    move(player, false, atHold);
+                    helper.assertValueEqual(TestPlayers.positionPackets(player, mark).size(), 1,
+                            "position packets just before the limit");
+                } catch (RuntimeException e) {
+                    hopper.leave();
+                    throw e;
+                }
+            });
+            helper.runAfterDelay(InFlight.LIMIT_TICKS + 2, () -> {
+                try {
+                    move(player, false, atHold);
+                    helper.assertValueEqual(TestPlayers.positionPackets(player, mark).size(), 2,
+                            "position packets just after the limit");
+                } finally {
+                    hopper.leave();
+                }
+                helper.succeed();
+            });
+        } catch (RuntimeException e) {
+            hopper.leave();
+            throw e;
+        }
     }
 
     // The hold only ever touches a slowed player's sprint-jump: a player with no slowdown, and one who jumps without
@@ -200,12 +330,12 @@ public class HardcoreSlowJumpsAloneGameTests {
             move(player, false, JUMP);
             List<ClientboundPlayerPositionPacket> sent = TestPlayers.positionPackets(player, mark);
             helper.assertValueEqual(sent.size(), 1, "position packets while the teleport waits");
-            helper.assertTrue(sent.getFirst().id() != Integer.MAX_VALUE, "the one packet sent while the teleport waits is a correction");
+            helper.assertTrue(sent.getFirst().id() != CORRECTION_ID, "the one packet sent while the teleport waits is a correction");
             TestPlayers.acceptTeleport(player);
             move(player, false, JUMP);
             sent = TestPlayers.positionPackets(player, mark);
             helper.assertValueEqual(sent.size(), 2, "position packets once the teleport is in");
-            helper.assertValueEqual(sent.getLast().id(), Integer.MAX_VALUE, "the id of the packet after the teleport");
+            helper.assertValueEqual(sent.getLast().id(), CORRECTION_ID, "the id of the packet after the teleport");
         } finally {
             hopper.leave();
         }

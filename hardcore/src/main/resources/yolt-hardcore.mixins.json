@@ -8,6 +8,7 @@
     "HardcoreBedWakeMixin",
     "HardcoreCakeMixin",
     "HardcoreConsumeMixin",
+    "HardcoreCorrectionAnswerMixin",
     "HardcoreDoorMixin",
     "HardcoreExhaustionMixin",
     "HardcoreFallMixin",

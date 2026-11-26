@@ -233,6 +233,15 @@ final class TestPlayers {
                 player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()));
     }
 
+    /**
+     * The client's accept of a position packet with this id, at the player's place, as a client answers each one. Read
+     * through the connection and handled there and then on the server thread.
+     */
+    static void accept(ServerPlayer player, int id) {
+        CHANNELS.get(player.getUUID()).writeInbound(new ServerboundAcceptTeleportationPacket(id, player.getX(), player.getY(),
+                player.getZ(), player.getYRot(), player.getXRot()));
+    }
+
     private static List<Object> sent(ServerPlayer player) {
         EmbeddedChannel channel = CHANNELS.get(player.getUUID());
         // Sends during a tick wait in the channel until the end of the tick

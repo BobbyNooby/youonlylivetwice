@@ -44,6 +44,8 @@ public class SlowJumpAloneClientTest implements FabricClientGameTest {
     private static final float LEVEL = 0.0F;
     private static final double AT_HOME = 0.01;
     private static final double STILL = 1.0E-6;
+    // The id of the hold's corrections, which the server never waits for
+    private static final int CORRECTION_ID = -1;
     // What the test's slowdown part gives the client's player; it gives no one else anything
     private static final double[] SHARE = {0.0};
 
@@ -227,7 +229,7 @@ public class SlowJumpAloneClientTest implements FabricClientGameTest {
                         t.movementBefore().y * TICKS_PER_SECOND, t.movementAfter().y * TICKS_PER_SECOND)).toList());
         check(!run.taken().isEmpty(), () -> "the client took no correction " + run.name());
         for (CorrectionProbe.Taken correction : run.taken()) {
-            check(correction.id() == Integer.MAX_VALUE, () -> "the client took a teleport " + run.name() + ": " + correction);
+            check(correction.id() == CORRECTION_ID, () -> "the client took a teleport " + run.name() + ": " + correction);
             check(correction.placeAfter().equals(correction.placeBefore()), () -> "a correction moved the client "
                     + run.name() + ": " + correction);
             check(correction.movementAfter().y == correction.movementBefore().y, () -> "a correction changed the client's "
@@ -235,7 +237,7 @@ public class SlowJumpAloneClientTest implements FabricClientGameTest {
             check(correction.movementAfter().horizontalDistance() <= correction.movementBefore().horizontalDistance() + SAME,
                     () -> "a correction sped the client up " + run.name() + ": " + correction);
         }
-        check(run.accepted().equals(Collections.nCopies(run.taken().size(), Integer.MAX_VALUE)), () -> "the client answered "
+        check(run.accepted().equals(Collections.nCopies(run.taken().size(), CORRECTION_ID)), () -> "the client answered "
                 + run.taken().size() + " corrections " + run.name() + " with the accepts " + run.accepted());
     }
 
