@@ -70,6 +70,9 @@
   more of each jump does on a laggy connection, where a jump is held about once a round trip. The client takes the
   held speed itself, so a modified client can ignore it and hop at full speed. Horses, boats, minecarts, elytra,
   swimming and ladders ignore the slowdowns.
+- **Block breaking while held.** Every correction makes the player's game stop breaking a block, so during a held
+  sprint-jump, or a glide held at the elytra speed cap, a block that takes longer than about a round trip to break
+  can't be broken.
 - **The elytra speed cap** is about one round trip to the server late, so a rocket still takes a glider past it for
   that long. Only one correction is on its way at a time, but on a laggy connection that one can land after the glider
   has slowed and set it back to 20 m/s once. The client takes the corrected speed itself, so a modified client can

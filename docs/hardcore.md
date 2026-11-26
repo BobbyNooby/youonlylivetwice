@@ -120,6 +120,8 @@ cap.
   once a round trip, and after you stop at most one correction pushes you on. A jump without sprinting isn't held: it
   is about as fast as running anyway (3.51 m/s at 40% slower). A glide, water, a ladder, a ride, a hit or a push ends
   the hold for that jump. With no slowdown on you, nothing is held.
+- Your game stops breaking a block each time a correction reaches it, so during a held sprint-jump, or a glide held at
+  the elytra speed cap, you can't break a block that takes longer than about a round trip to the server to break.
 - `/status` shows the total, capped, as "Total 46% slower · cap 50%". Its hover says that potions are not included.
 
 **Field of view:** a slowed vanilla client narrows its view a little, the same way it widens it when you sprint. That
