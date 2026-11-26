@@ -84,10 +84,14 @@ public final class Pair {
      */
     static boolean runs(ClientGameTestContext ctx, Class<?> test) {
         if (ROLE == null) {
-            if (ClientTests.filtered() && ClientTests.selected(test)) {
+            if (!ClientTests.filtered()) {
+                Yolt.LOGGER.info("Skipping {}: it needs two clients, from scripts/client-tests.sh --pair", test.getSimpleName());
+                return false;
+            }
+            // A filter that leaves it out says so itself
+            if (ClientTests.selected(test)) {
                 throw new AssertionError(test.getSimpleName() + " needs two clients: run it with scripts/client-tests.sh --pair");
             }
-            Yolt.LOGGER.info("Skipping {}: it needs two clients, from scripts/client-tests.sh --pair", test.getSimpleName());
             return false;
         }
         if (!ClientTests.selected(test)) {
