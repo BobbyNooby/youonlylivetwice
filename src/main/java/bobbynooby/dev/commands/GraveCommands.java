@@ -4,6 +4,7 @@ import bobbynooby.dev.core.Yolt;
 import bobbynooby.dev.graves.Grave;
 import bobbynooby.dev.graves.GraveStore;
 import bobbynooby.dev.graves.Graves;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -13,6 +14,7 @@ import net.minecraft.server.MinecraftServer;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /** /yolt grave list and remove. */
@@ -25,7 +27,9 @@ final class GraveCommands {
         yolt.then(Commands.literal("grave")
                 .requires(YoltCommands.GAMEMASTER)
                 .then(Commands.literal("list")
-                        .executes(c -> graveList(c.getSource())))
+                        .executes(c -> graveList(c.getSource()))
+                        .then(Commands.argument("player", StringArgumentType.string())
+                                .executes(c -> graveList(c.getSource(), StringArgumentType.getString(c, "player")))))
                 .then(Commands.literal("remove")
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                 .executes(c -> graveRemove(c.getSource(), BlockPosArgument.getLoadedBlockPos(c, "pos"))))));
@@ -38,6 +42,23 @@ final class GraveCommands {
             return YoltCommands.done(source, "No graves.");
         }
         YoltCommands.reply(source, count(graves.size(), "grave") + ":");
+        return listEach(source, graves);
+    }
+
+    // By the name each grave's owner died under, not by a player lookup, so the owner needn't be online or known anywhere
+    // else. Any case: an offline-mode server gives "Steve" and "steve" different ids, and both show.
+    private static int graveList(CommandSourceStack source, String name) {
+        List<Grave> graves = GraveStore.get(source.getServer()).all().stream()
+                .filter(grave -> grave.ownerName().equalsIgnoreCase(name))
+                .toList();
+        if (graves.isEmpty()) {
+            return YoltCommands.done(source, name + " has no graves.");
+        }
+        YoltCommands.reply(source, name + " has " + count(graves.size(), "grave") + ":");
+        return listEach(source, graves);
+    }
+
+    private static int listEach(CommandSourceStack source, Collection<Grave> graves) {
         long now = System.currentTimeMillis();
         for (Grave grave : graves) {
             BlockPos pos = grave.pos();

@@ -716,6 +716,7 @@ public class CommandGameTests {
                 yolt unkill <player> | brigadier:string {"type":"phrase"} | level 0 | runs
                 yolt grave | literal | level 2
                 yolt grave list | literal | level 0 | runs
+                yolt grave list <player> | brigadier:string {"type":"phrase"} | level 0 | runs
                 yolt grave remove | literal | level 0
                 yolt grave remove <pos> | minecraft:block_pos | level 0 | runs
                 yolt adminview | literal | level 2 | runs

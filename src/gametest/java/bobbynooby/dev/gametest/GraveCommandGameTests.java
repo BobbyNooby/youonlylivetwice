@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -89,6 +90,64 @@ public class GraveCommandGameTests {
         } finally {
             cleanUp(helper, grave);
         }
+        helper.succeed();
+    }
+
+    // A name gives only that owner's graves, by the name they died under, typed in any case: an offline-mode server
+    // gives "Name" and "name" different ids, and both are listed. Neither has to be online, or to have joined at all.
+    // The result is how many are listed.
+    @GameTest
+    public void listByOwnerNameInAnyCase(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        GraveStore store = GraveStore.get(level.getServer());
+        String name = CommandGameTests.uniqueName("Owner");
+        long now = System.currentTimeMillis();
+        Grave first = owned(record(level.dimension(), helper.absolutePos(new BlockPos(1, 1, 1)), now - 3 * DAY - HOUR,
+                new ItemStack(Items.DIAMOND)), name);
+        Grave otherCase = owned(record(level.dimension(), helper.absolutePos(new BlockPos(2, 1, 1)), now - HOUR,
+                new ItemStack(Items.DIAMOND), new ItemStack(Items.IRON_SWORD)), name.toLowerCase(Locale.ROOT));
+        Grave someoneElse = owned(record(level.dimension(), helper.absolutePos(new BlockPos(3, 1, 1)), now - HOUR,
+                new ItemStack(Items.DIAMOND)), CommandGameTests.uniqueName("Other"));
+        List<Grave> graves = List.of(first, otherCase, someoneElse);
+        graves.forEach(store::put);
+        try {
+            String typed = name.toUpperCase(Locale.ROOT);
+            List<Integer> results = new ArrayList<>();
+            List<String> out = CommandGameTests.run(level.getServer(), "yolt grave list " + typed, results::add);
+            helper.assertValueEqual(out, List.of(typed + " has 2 graves:", at(first) + ", 3 days old, 1 stack",
+                    at(otherCase) + ", 0 days old, 2 stacks"), "command output");
+            helper.assertValueEqual(results, List.of(2), "command result");
+        } finally {
+            graves.forEach(grave -> store.remove(grave.id()));
+        }
+        helper.succeed();
+    }
+
+    @GameTest
+    public void listByOwnerWithOneGraveSaysGrave(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        GraveStore store = GraveStore.get(level.getServer());
+        String name = CommandGameTests.uniqueName("Owner");
+        Grave grave = owned(record(level.dimension(), helper.absolutePos(new BlockPos(1, 1, 1)), System.currentTimeMillis(),
+                new ItemStack(Items.DIAMOND)), name);
+        store.put(grave);
+        try {
+            helper.assertValueEqual(run(helper, "yolt grave list " + name), List.of(name + " has 1 grave:", line(grave, 0)),
+                    "command output");
+        } finally {
+            store.remove(grave.id());
+        }
+        helper.succeed();
+    }
+
+    // A name with no graves is still an answer, so the command succeeded
+    @GameTest
+    public void listByOwnerWithNoGravesSaysSo(GameTestHelper helper) {
+        String name = CommandGameTests.uniqueName("Nobody");
+        List<Integer> results = new ArrayList<>();
+        helper.assertValueEqual(CommandGameTests.run(helper.getLevel().getServer(), "yolt grave list " + name, results::add),
+                List.of(name + " has no graves."), "command output");
+        helper.assertValueEqual(results, List.of(1), "command result");
         helper.succeed();
     }
 
@@ -328,7 +387,8 @@ public class GraveCommandGameTests {
         BlockPos pos = grave.pos();
         String line = line(grave, 0);
         try {
-            for (String command : List.of("yolt grave list", "yolt grave remove " + pos.getX() + " " + pos.getY() + " " + pos.getZ())) {
+            for (String command : List.of("yolt grave list", "yolt grave list Ghost",
+                    "yolt grave remove " + pos.getX() + " " + pos.getY() + " " + pos.getZ())) {
                 helper.assertTrue(Commands.getParseException(helper.getLevel().getServer().getCommands().getDispatcher()
                         .parse(command, player.createCommandSourceStack())) != null, "'" + command + "' parses for a non-op");
                 int from = player.messages.size();
@@ -524,6 +584,12 @@ public class GraveCommandGameTests {
     private static Grave record(ResourceKey<Level> dimension, BlockPos pos, long createdAt, ItemStack... items) {
         return new Grave(UUID.randomUUID(), UUID.randomUUID(), "Ghost", ResolvableProfile.createUnresolved("Ghost"), dimension, pos,
                 List.of(items), createdAt);
+    }
+
+    // The same record under another owner, with an id of their own
+    private static Grave owned(Grave grave, String owner) {
+        return new Grave(grave.id(), UUID.randomUUID(), owner, ResolvableProfile.createUnresolved(owner), grave.dimension(),
+                grave.pos(), grave.items(), grave.createdAt());
     }
 
     // The owner, dimension and real position, as a list line starts

@@ -11,7 +11,7 @@ console has no player, so `/yolt adminview`, `/status` and the own-skin forms of
 | `/yolt respawncooldown <days>` | Ops, console | Sets `deathLockout.cooldownDays`, for deaths from now on. |
 | `/yolt kill <player>` | Ops, console | Kills a player, online or offline. An offline kill makes a grave and starts the lockout. |
 | `/yolt unkill <player>` | Ops, console | Ends a player's lockout. With `hardcore.curse.enabled` and `hardcore.curse.unkillRefunds` on, it also gives back the max hearts that death took. |
-| `/yolt grave list` | Ops, console | Says how many graves there are, then lists each: owner, dimension, position, age in whole days and how many stacks it holds. The positions are real, so with `hide.coordinates` on, remove a listed grave with admin view on or from the console. |
+| `/yolt grave list [player]` | Ops, console | Says how many graves there are, then lists each: owner, dimension, position, age in whole days and how many stacks it holds. With a name, only the graves of an owner who died under that name, in any case, online or not. The positions are real, so with `hide.coordinates` on, remove a listed grave with admin view on or from the console. |
 | `/yolt grave remove <x> <y> <z>` | Ops, console | Drops a grave's items on the ground and deletes the grave. The drops never despawn. If there is nowhere safe nearby to drop them, it refuses and changes nothing. It uses the command's dimension, so from the console run `execute in <dimension> run yolt grave remove ...`. The grave's chunk must be loaded, so stand near it or `/forceload` it first. |
 | `/yolt adminview` | Ops (a player) | Turns admin view on or off for you. |
 | `/yolt config <key> [value]` | Ops, console | Shows a config key, or sets it in the file and the running server at once. A border key's value can end in `confirm`. Tab-complete lists the keys. |
@@ -32,7 +32,8 @@ console has no player, so `/yolt adminview`, `/status` and the own-skin forms of
 
 A command that names a player finds them only where this server knows them: online players, the server's name cache,
 the death log and YOLT's record of joins. It never asks Mojang. Anyone else gets "No player named X has joined this
-server.", so an op can't kill, unkill or pick a skin for a player who has never joined.
+server.", so an op can't kill, unkill or pick a skin for a player who has never joined. `/yolt grave list <player>`
+doesn't look the player up: it matches the name each grave's owner died under.
 
 `/status` takes no target, so a player only ever sees their own body. While `restrictCommands` is on, a non-op is only
 given it while at least one hardcore feature is on (a switch, or a `hardcore.hungerTax.multiplier` other than 1.0). The
