@@ -2,11 +2,13 @@ package bobbynooby.dev.gametest;
 
 import bobbynooby.dev.coords.CoordinateOffsets;
 import bobbynooby.dev.graves.Grave;
+import bobbynooby.dev.graves.GraveBlocks;
 import bobbynooby.dev.graves.GraveItems;
 import bobbynooby.dev.graves.GraveMenu;
 import bobbynooby.dev.graves.GraveMenus;
 import bobbynooby.dev.graves.GraveStore;
 import bobbynooby.dev.graves.Graves;
+import bobbynooby.dev.lockout.DeathLockout;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.Commands;
@@ -21,6 +23,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -377,8 +380,8 @@ public class GraveCommandGameTests {
         helper.succeed();
     }
 
-    // The grave commands are for ops: a player without the level, typing them as a client does, can neither list the
-    // graves nor remove one, and the grave stays as it was. The same typed list from an op does list it, so the typing
+    // The grave commands are for ops: a player without the level, typing them as a client does, can't list the graves,
+    // remove one or purge them, and the grave stays as it was. The same typed list from an op does list it, so the typing
     // reaches the command.
     @GameTest
     public void nonOpCannotRunGraveCommands(GameTestHelper helper) {
@@ -388,14 +391,15 @@ public class GraveCommandGameTests {
         String line = line(grave, 0);
         try {
             for (String command : List.of("yolt grave list", "yolt grave list Ghost",
-                    "yolt grave remove " + pos.getX() + " " + pos.getY() + " " + pos.getZ())) {
+                    "yolt grave remove " + pos.getX() + " " + pos.getY() + " " + pos.getZ(), "yolt grave purge 0 confirm")) {
                 helper.assertTrue(Commands.getParseException(helper.getLevel().getServer().getCommands().getDispatcher()
                         .parse(command, player.createCommandSourceStack())) != null, "'" + command + "' parses for a non-op");
                 int from = player.messages.size();
                 SkinGameTests.type(player, command);
                 List<String> said = player.messages.subList(from, player.messages.size()).stream().map(Component::getString).toList();
                 helper.assertFalse(said.contains(line), "'" + command + "' listed the grave to a non-op: " + said);
-                helper.assertTrue(said.stream().noneMatch(text -> text.startsWith("Removed ")), "'" + command + "' removed: " + said);
+                helper.assertTrue(said.stream().noneMatch(text -> text.startsWith("Removed ") || text.startsWith("Deleted ")),
+                        "'" + command + "' removed: " + said);
             }
             helper.assertTrue(GraveStore.get(helper.getLevel().getServer()).byId(grave.id()).isPresent(), "the grave record went");
             helper.assertTrue(helper.getLevel().getBlockState(pos).is(Blocks.PLAYER_HEAD), "the grave head went");
@@ -566,6 +570,202 @@ public class GraveCommandGameTests {
         helper.succeed();
     }
 
+    // Without confirm the purge only says what would go: how many graves are older than the days given, and whose. An
+    // owner with two is named once. Nothing changes.
+    @GameTest
+    public void purgeWithoutConfirmOnlySaysWhatWouldGo(GameTestHelper helper) {
+        Grave old = aged(helper, makeGrave(helper, new BlockPos(1, 1, 1), "Ghost"), 40);
+        Grave older = aged(helper, makeGrave(helper, new BlockPos(4, 1, 1), "Wisp"), 400);
+        Grave alsoOld = aged(helper, makeGrave(helper, new BlockPos(1, 1, 4), "Ghost"), 31);
+        Grave recent = aged(helper, makeGrave(helper, new BlockPos(4, 1, 4), "Shade"), 10);
+        List<Grave> graves = List.of(old, older, alsoOld, recent);
+        GraveStore store = GraveStore.get(helper.getLevel().getServer());
+        try {
+            int writes = store.writes();
+            List<Integer> results = new ArrayList<>();
+            List<String> out = withOnly(helper, graves,
+                    () -> CommandGameTests.run(helper.getLevel().getServer(), "yolt grave purge 30", results::add));
+            helper.assertValueEqual(out, List.of("3 graves older than 30 days would be deleted with their items: Ghost, Wisp."
+                    + " Add confirm to the command to do it."), "command output");
+            helper.assertValueEqual(results, List.of(3), "command result");
+            for (Grave grave : graves) {
+                helper.assertTrue(store.byId(grave.id()).isPresent(), grave.ownerName() + "'s grave record went");
+                helper.assertTrue(GraveBlocks.isOwnHead(helper.getLevel(), grave.pos(), grave), grave.ownerName() + "'s head went");
+            }
+            helper.assertValueEqual(store.writes(), writes, "grave file saves");
+        } finally {
+            graves.forEach(grave -> cleanUp(helper, grave));
+        }
+        helper.succeed();
+    }
+
+    // With confirm the old graves go for good: record, head and items, with nothing dropped. A newer grave stays. The
+    // grave file is saved once, at the end, and holds the purge.
+    @GameTest
+    public void purgeWithConfirmDeletesOldGravesForGood(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Grave old = aged(helper, makeGrave(helper, new BlockPos(1, 1, 1), "Ghost"), 40);
+        Grave older = aged(helper, makeGrave(helper, new BlockPos(4, 1, 1), "Wisp"), 400);
+        Grave recent = aged(helper, makeGrave(helper, new BlockPos(4, 1, 4), "Shade"), 10);
+        List<Grave> graves = List.of(old, older, recent);
+        GraveStore store = GraveStore.get(server);
+        try {
+            int writes = store.writes();
+            List<Integer> results = new ArrayList<>();
+            List<String> out = withOnly(helper, graves, () -> CommandGameTests.run(server, "yolt grave purge 30 confirm", results::add));
+            helper.assertValueEqual(out, List.of("Deleted 2 graves older than 30 days with their items: Ghost, Wisp."),
+                    "command output");
+            helper.assertValueEqual(results, List.of(2), "command result");
+            for (Grave gone : List.of(old, older)) {
+                helper.assertTrue(store.byId(gone.id()).isEmpty(), gone.ownerName() + "'s grave record is still there");
+                helper.assertTrue(helper.getLevel().getBlockState(gone.pos()).isAir(), gone.ownerName() + "'s head is still there");
+            }
+            helper.assertTrue(store.byId(recent.id()).isPresent(), "the newer grave's record went");
+            helper.assertTrue(GraveBlocks.isOwnHead(helper.getLevel(), recent.pos(), recent), "the newer grave's head went");
+            helper.assertTrue(helper.getEntities(EntityTypes.ITEM).isEmpty(), "the purge dropped items");
+            helper.assertValueEqual(store.writes(), writes + 1, "grave file saves");
+            List<UUID> onDisk = GraveStoreGameTests.onDisk(server).stream().map(Grave::id).toList();
+            helper.assertFalse(onDisk.contains(old.id()) || onDisk.contains(older.id()), "a purged grave is still in the grave file");
+            helper.assertTrue(onDisk.contains(recent.id()), "the newer grave is not in the grave file");
+        } finally {
+            graves.forEach(grave -> cleanUp(helper, grave));
+            helper.getEntities(EntityTypes.ITEM).forEach(ItemEntity::discard);
+        }
+        helper.succeed();
+    }
+
+    // Nothing old enough: both forms say so, count as done and save nothing. One day is a day.
+    @GameTest
+    public void purgeWithNothingOldEnoughChangesNothing(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Grave grave = aged(helper, makeGrave(helper, new BlockPos(2, 1, 2), "Ghost"), 10);
+        GraveStore store = GraveStore.get(server);
+        try {
+            int writes = store.writes();
+            List<Integer> results = new ArrayList<>();
+            List<String> out = withOnly(helper, List.of(grave), () -> {
+                List<String> said = new ArrayList<>(CommandGameTests.run(server, "yolt grave purge 30", results::add));
+                said.addAll(CommandGameTests.run(server, "yolt grave purge 30 confirm", results::add));
+                said.addAll(CommandGameTests.run(server, "yolt grave purge 1", results::add));
+                return said;
+            });
+            helper.assertValueEqual(out, List.of("No grave older than 30 days would be deleted.",
+                    "No grave older than 30 days was deleted.",
+                    "1 grave older than 1 day would be deleted with its items: Ghost. Add confirm to the command to do it."),
+                    "command output");
+            helper.assertValueEqual(results, List.of(1, 1, 1), "command results");
+            helper.assertTrue(store.byId(grave.id()).isPresent(), "the grave record went");
+            helper.assertValueEqual(store.writes(), writes, "grave file saves");
+        } finally {
+            cleanUp(helper, grave);
+        }
+        helper.succeed();
+    }
+
+    // A locked-out owner's grave holds the head a revive paper is made from, so the purge leaves it, and says so
+    @GameTest
+    public void purgeLeavesGravesOfLockedOutOwners(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        String name = CommandGameTests.uniqueName("Locked");
+        Grave locked = aged(helper, makeGrave(helper, new BlockPos(1, 1, 1), name), 40);
+        Grave free = aged(helper, makeGrave(helper, new BlockPos(4, 1, 4), "Ghost"), 40);
+        List<Grave> graves = List.of(locked, free);
+        DeathLockout.recordDeath(locked.owner(), name);
+        try {
+            helper.assertTrue(DeathLockout.refusal(locked.owner(), name) != null, "the death did not lock " + name + " out");
+            List<String> out = withOnly(helper, graves, () -> {
+                List<String> said = new ArrayList<>(CommandGameTests.run(server, "yolt grave purge 30"));
+                said.addAll(CommandGameTests.run(server, "yolt grave purge 30 confirm"));
+                return said;
+            });
+            String stays = " 1 grave stays because the owner is locked out: " + name + ".";
+            helper.assertValueEqual(out, List.of(
+                    "1 grave older than 30 days would be deleted with its items: Ghost." + stays + " Add confirm to the command to do it.",
+                    "Deleted 1 grave older than 30 days with its items: Ghost." + stays), "command output");
+            GraveStore store = GraveStore.get(server);
+            helper.assertTrue(store.byId(locked.id()).isPresent(), "the locked-out owner's grave record went");
+            helper.assertTrue(GraveBlocks.isOwnHead(helper.getLevel(), locked.pos(), locked), "the locked-out owner's head went");
+            helper.assertTrue(store.byId(free.id()).isEmpty(), "the other grave is still there");
+        } finally {
+            DeathLockout.revive(locked.owner(), name, "console");
+            graves.forEach(grave -> cleanUp(helper, grave));
+        }
+        helper.succeed();
+    }
+
+    // A grave in a dimension the server doesn't have, as after the datapack that added it went, is skipped and named. Its
+    // record stays for when the dimension is back.
+    @GameTest
+    public void purgeSkipsGravesInDimensionsNotLoaded(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        GraveStore store = GraveStore.get(server);
+        ResourceKey<Level> missing = ResourceKey.create(Registries.DIMENSION,
+                Identifier.fromNamespaceAndPath("you-only-live-twice-gametest", "nowhere"));
+        helper.assertTrue(server.getLevel(missing) == null, "the made-up dimension is loaded");
+        Grave grave = record(missing, new BlockPos(1, 64, 1), System.currentTimeMillis() - 40 * DAY,
+                new ItemStack(Items.DIAMOND), new ItemStack(Items.IRON_SWORD));
+        store.put(grave);
+        try {
+            int writes = store.writes();
+            List<String> out = withOnly(helper, List.of(grave), () -> {
+                List<String> said = new ArrayList<>(CommandGameTests.run(server, "yolt grave purge 30"));
+                said.addAll(CommandGameTests.run(server, "yolt grave purge 30 confirm"));
+                return said;
+            });
+            String skipped = " 1 grave is skipped because the dimension is not loaded: Ghost in " + missing.identifier() + ".";
+            helper.assertValueEqual(out, List.of("No grave older than 30 days would be deleted." + skipped,
+                    "No grave older than 30 days was deleted." + skipped), "command output");
+            helper.assertValueEqual(store.byId(grave.id()).map(stored -> stored.items().size()), Optional.of(2),
+                    "stacks in the grave record");
+            helper.assertValueEqual(store.writes(), writes, "grave file saves");
+        } finally {
+            store.remove(grave.id());
+        }
+        helper.succeed();
+    }
+
+    // A looter with the grave open when it goes is left with nothing to take: the menu closes, and the container it showed
+    // is emptied, as for a removal
+    @GameTest
+    public void purgeClosesMenusOnTheGravesItDeletes(GameTestHelper helper) {
+        Grave grave = aged(helper, makeGrave(helper), 40);
+        ServerPlayer player = TestPlayers.join(helper, "Looter", GameType.SURVIVAL, new BlockPos(1, 1, 1));
+        try {
+            GraveMenus.open(player, grave);
+            helper.assertTrue(player.containerMenu instanceof GraveMenu, "menu did not open");
+            Container shown = GraveMenus.containerFor(grave);
+            helper.assertTrue(shown != null && !shown.isEmpty(), "the open grave shows nothing");
+            withOnly(helper, List.of(grave), () -> run(helper, "yolt grave purge 30 confirm"));
+
+            helper.assertFalse(player.containerMenu instanceof GraveMenu, "menu still open");
+            helper.assertTrue(GraveMenus.containerFor(grave) == null, "shared container still registered");
+            helper.assertTrue(shown.isEmpty(), "the container the menu showed still holds items");
+            helper.assertTrue(GraveStore.get(helper.getLevel().getServer()).byId(grave.id()).isEmpty(), "record still there");
+            helper.assertValueEqual(player.getInventory().countItem(Items.DIAMOND) + dropped(helper, grave, Items.DIAMOND), 0,
+                    "diamonds in the world");
+        } finally {
+            cleanUp(helper, grave, player);
+            discardDrops(helper, grave);
+        }
+        helper.succeed();
+    }
+
+    // The log says who purged which grave, where, and how much went with it
+    @GameTest
+    public void purgeLogsEachGraveItDeletes(GameTestHelper helper) {
+        Grave grave = aged(helper, makeGrave(helper), 40);
+        try {
+            List<String> log = OfflineGameTests.yoltLog(() ->
+                    withOnly(helper, List.of(grave), () -> run(helper, "yolt grave purge 30 confirm")));
+            helper.assertValueEqual(log.stream().filter(line -> line.contains(" purged ")).toList(),
+                    List.of("Server purged Ghost's grave at " + grave.dimension().identifier() + " " + grave.pos()
+                            + " and deleted 3 stacks"), "the purge's log lines");
+        } finally {
+            cleanUp(helper, grave);
+        }
+        helper.succeed();
+    }
+
     // What the player's client was shown in chat since packet "from"
     private static List<String> chat(ServerPlayer player, int from) {
         return OffsetTestKit.sent(player, from, ClientboundSystemChatPacket.class).stream()
@@ -584,6 +784,14 @@ public class GraveCommandGameTests {
     private static Grave record(ResourceKey<Level> dimension, BlockPos pos, long createdAt, ItemStack... items) {
         return new Grave(UUID.randomUUID(), UUID.randomUUID(), "Ghost", ResolvableProfile.createUnresolved("Ghost"), dimension, pos,
                 List.of(items), createdAt);
+    }
+
+    // The grave as if made that many days ago, and an hour, stored in place of the one just made
+    private static Grave aged(GameTestHelper helper, Grave grave, long days) {
+        Grave old = new Grave(grave.id(), grave.owner(), grave.ownerName(), grave.profile(), grave.dimension(), grave.pos(),
+                grave.items(), System.currentTimeMillis() - days * DAY - HOUR, grave.deathPos(), grave.compassPending());
+        GraveStore.get(helper.getLevel().getServer()).put(old);
+        return old;
     }
 
     // The same record under another owner, with an id of their own
@@ -645,6 +853,15 @@ public class GraveCommandGameTests {
     private static Grave makeGraveOverPool(GameTestHelper helper) {
         helper.setBlock(new BlockPos(2, 0, 2), Blocks.STONE);
         return makeGrave(helper);
+    }
+
+    // The owner's grave near the spot, with their grave head, a diamond and a sword
+    private static Grave makeGrave(GameTestHelper helper, BlockPos near, String owner) {
+        ResolvableProfile profile = ResolvableProfile.createUnresolved(owner);
+        List<Grave> made = Graves.create(helper.getLevel(), helper.absolutePos(near), profile, UUID.randomUUID(), owner,
+                List.of(GraveItems.graveHead(profile), new ItemStack(Items.DIAMOND), new ItemStack(Items.IRON_SWORD)));
+        helper.assertValueEqual(made.size(), 1, "graves made");
+        return made.get(0);
     }
 
     private static Grave makeGrave(GameTestHelper helper, ItemStack... items) {

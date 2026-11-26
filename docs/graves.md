@@ -8,6 +8,9 @@ inventory was empty, because the head is also the revive token.
   anyway, for example from an op's `/setblock`, the mod puts it back, both when the chunk loads and every
   `graves.recheckSeconds` (default 5) while it is loaded.
 - When the last item is taken the head disappears.
+- Ops can list every grave with its age (`/yolt grave list`) and delete the ones older than a number of days, items
+  and all (`/yolt grave purge`). A purge never touches the grave of a player who is locked out. See
+  [Commands](commands.md).
 - If a looter logs out holding a grave item on the cursor, it goes back into the grave.
 - Your ender chest: `graves.enderChestOnDeath` can be `keep` (vanilla, the default), `grave` (the contents also go
   in the grave) or `wipe` (deleted). More than 54 stacks make a second grave next to the first. It only applies while

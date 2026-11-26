@@ -260,6 +260,22 @@ public final class Graves {
     }
 
     /**
+     * Admin purge: deletes the grave in its own level for good, every item in it too, and clears its head. A menu open on
+     * it is emptied and closed first, so nobody can take an item out of a grave that is gone. Only marks the grave file
+     * to save, so a purge of many graves can save once.
+     */
+    public static void delete(ServerLevel level, Grave grave) {
+        SharedGraveContainer container = GraveMenus.release(grave.id());
+        if (container != null) {
+            // It already left OPEN, so emptying it can't write back
+            container.clearContent();
+            container.closeMenus();
+        }
+        GraveBlocks.clearHead(level, grave);
+        GraveStore.get(level.getServer()).remove(grave.id());
+    }
+
+    /**
      * Drops the stacks at the centre of spot, a spot GravePlacement checked, such as its dropSpot: with no push, so each
      * falls straight down the column that was checked, and never to despawn. Every one or none: if the world refuses
      * one, or adding it throws, the ones dropped are taken back and this throws. Returns how to take them all back.

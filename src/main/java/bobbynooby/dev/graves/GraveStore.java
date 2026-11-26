@@ -74,6 +74,7 @@ public final class GraveStore extends SavedData {
     // True when a grave, or an item or part of one, in the file couldn't be read, so the next save would drop it
     private final boolean partlyRead;
     private boolean fileChecked;
+    private int writes;
 
     private GraveStore() {
         fromDisk = false;
@@ -137,6 +138,7 @@ public final class GraveStore extends SavedData {
      * logs a failed write, which is why the file is read back.
      */
     public void saveNow(MinecraftServer server) {
+        writes++;
         setDirty();
         try {
             server.getDataStorage().saveAndJoin();
@@ -165,6 +167,11 @@ public final class GraveStore extends SavedData {
     /** True when the file came from a newer YOLT or Minecraft than this one. */
     public boolean fromNewer() {
         return fromNewer;
+    }
+
+    /** How many times saveNow has written the data storage for this store. For a test. */
+    public int writes() {
+        return writes;
     }
 
     public void put(Grave grave) {

@@ -4,6 +4,8 @@ import bobbynooby.dev.core.Yolt;
 import bobbynooby.dev.graves.Grave;
 import bobbynooby.dev.graves.GraveStore;
 import bobbynooby.dev.graves.Graves;
+import bobbynooby.dev.lockout.DeathLockout;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
@@ -11,13 +13,21 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
-/** /yolt grave list and remove. */
+/** /yolt grave list, remove and purge. */
 final class GraveCommands {
     private static final long DAY = Duration.ofDays(1).toMillis();
 
@@ -32,7 +42,13 @@ final class GraveCommands {
                                 .executes(c -> graveList(c.getSource(), StringArgumentType.getString(c, "player")))))
                 .then(Commands.literal("remove")
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                                .executes(c -> graveRemove(c.getSource(), BlockPosArgument.getLoadedBlockPos(c, "pos"))))));
+                                .executes(c -> graveRemove(c.getSource(), BlockPosArgument.getLoadedBlockPos(c, "pos")))))
+                // Without confirm it only says what would go
+                .then(Commands.literal("purge")
+                        .then(Commands.argument("days", IntegerArgumentType.integer(0))
+                                .executes(c -> gravePurge(c.getSource(), IntegerArgumentType.getInteger(c, "days"), false))
+                                .then(Commands.literal("confirm")
+                                        .executes(c -> gravePurge(c.getSource(), IntegerArgumentType.getInteger(c, "days"), true))))));
     }
 
     private static int graveList(CommandSourceStack source) {
@@ -97,5 +113,89 @@ final class GraveCommands {
                 yield YoltCommands.done(source, "Removed " + owner + "'s grave and dropped " + stacks + ".");
             }
         };
+    }
+
+    /**
+     * Deletes every grave older than the days given, items and head too, or with confirmed false only says which would
+     * go. A grave whose owner is locked out stays, and so does one in a dimension that isn't loaded, and the reply names
+     * both. The grave file is saved once, at the end.
+     */
+    private static int gravePurge(CommandSourceStack source, int days, boolean confirmed) {
+        MinecraftServer server = source.getServer();
+        long cutoff = System.currentTimeMillis() - days * DAY;
+        List<Grave> going = new ArrayList<>();
+        List<Grave> lockedOut = new ArrayList<>();
+        List<Grave> notLoaded = new ArrayList<>();
+        // Asked once per owner, since each ask reads the death log
+        Map<UUID, Boolean> locked = new HashMap<>();
+        try {
+            for (Grave grave : GraveStore.get(server).all()) {
+                if (grave.createdAt() >= cutoff) {
+                    continue;
+                }
+                ServerLevel level = server.getLevel(grave.dimension());
+                // The head in it is what a revive paper is crafted from
+                if (locked.computeIfAbsent(grave.owner(), owner -> DeathLockout.refusal(owner, grave.ownerName()) != null)) {
+                    lockedOut.add(grave);
+                } else if (level == null) {
+                    notLoaded.add(grave);
+                } else {
+                    going.add(grave);
+                    if (confirmed) {
+                        Graves.delete(level, grave);
+                        Yolt.LOGGER.info("{} purged {}'s grave at {} {} and deleted {}", source.getTextName(), grave.ownerName(),
+                                grave.dimension().identifier(), grave.pos(), count(grave.items().size(), "stack"));
+                    }
+                }
+            }
+        } finally {
+            // Also after a failure part way, so what went is saved
+            if (confirmed && !going.isEmpty()) {
+                saveAfterPurge(server);
+            }
+        }
+        YoltCommands.reply(source, purgeReply(days, confirmed, going, lockedOut, notLoaded));
+        // Nothing to purge is still an answer, so the command succeeded
+        return Math.max(1, going.size());
+    }
+
+    private static String purgeReply(int days, boolean confirmed, List<Grave> going, List<Grave> lockedOut, List<Grave> notLoaded) {
+        String older = " older than " + count(days, "day");
+        StringBuilder reply = new StringBuilder();
+        if (going.isEmpty()) {
+            reply.append("No grave").append(older).append(confirmed ? " was deleted." : " would be deleted.");
+        } else {
+            String graves = count(going.size(), "grave") + older;
+            String items = going.size() == 1 ? " with its items: " : " with their items: ";
+            reply.append(confirmed ? "Deleted " + graves + items : graves + " would be deleted" + items)
+                    .append(names(going, Grave::ownerName)).append(".");
+        }
+        if (!lockedOut.isEmpty()) {
+            reply.append(" ").append(count(lockedOut.size(), "grave")).append(lockedOut.size() == 1 ? " stays" : " stay")
+                    .append(" because the owner is locked out: ").append(names(lockedOut, Grave::ownerName)).append(".");
+        }
+        if (!notLoaded.isEmpty()) {
+            reply.append(" ").append(count(notLoaded.size(), "grave")).append(notLoaded.size() == 1 ? " is" : " are")
+                    .append(" skipped because the dimension is not loaded: ")
+                    .append(names(notLoaded, grave -> grave.ownerName() + " in " + grave.dimension().identifier())).append(".");
+        }
+        if (!confirmed && !going.isEmpty()) {
+            reply.append(" Add confirm to the command to do it.");
+        }
+        return reply.toString();
+    }
+
+    // Each name once, in the order of the graves, and only the first ten
+    private static String names(List<Grave> graves, Function<Grave, String> name) {
+        return BorderCommands.listed(List.copyOf(graves.stream().map(name).collect(Collectors.toCollection(LinkedHashSet::new))));
+    }
+
+    // What was deleted stays deleted either way; a failed write leaves it for the world's next save
+    private static void saveAfterPurge(MinecraftServer server) {
+        try {
+            GraveStore.get(server).saveNow(server);
+        } catch (RuntimeException e) {
+            Yolt.LOGGER.error("Could not save the grave file after a purge, so it is saved with the world", e);
+        }
     }
 }
