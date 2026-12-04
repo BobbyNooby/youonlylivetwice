@@ -5,23 +5,37 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.NetherPortalBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The mod on its own, with You Only Live Twice nowhere on the server: its own config file and its own command. YOLT's
- * GameTests cover the same rule hosted inside YOLT.
+ * The mod on its own, with You Only Live Twice nowhere on the server: its own config file, its own command, and the
+ * scale and portal search it changes. YOLT's GameTests cover the same rule hosted inside YOLT.
  * <p>
  * Each test swaps its settings in and puts them back within the same tick, and so does each test that writes the file,
  * so no other test ever sees them.
@@ -115,6 +129,155 @@ public class NetherGameTests {
             YoltNether.swapForTesting(before);
         }
         helper.succeed();
+    }
+
+    @GameTest
+    public void netherScaleOneWhenOn(GameTestHelper helper) {
+        NetherSettings before = YoltNether.swapForTesting(new NetherSettings(true));
+        try {
+            helper.assertValueEqual(nether(helper).dimensionType().coordinateScale(), 1.0, "nether coordinate scale");
+        } finally {
+            YoltNether.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    @GameTest
+    public void netherScaleVanillaWhenOff(GameTestHelper helper) {
+        NetherSettings before = YoltNether.swapForTesting(new NetherSettings(false));
+        try {
+            helper.assertValueEqual(nether(helper).dimensionType().coordinateScale(), 8.0, "nether coordinate scale");
+        } finally {
+            YoltNether.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    // At 1:1 the Overworld side looks for a portal to link to only 16 blocks around the exit, not vanilla's 128. Two
+    // lone portal blocks well above the test, out of the way of other tests: one 8 blocks from the first search, one
+    // 40 from the second. A new portal block reaches the search a task later, so the checks wait for both. The settings
+    // are swapped and put back inside the one tick that runs the checks.
+    @GameTest(maxTicks = 40)
+    public void portalSearchIsNarrowAtOneToOne(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos near = helper.absolutePos(BlockPos.ZERO).above(40);
+        BlockPos far = near.east(60);
+        BlockPos nearSearch = near.east(8);
+        BlockPos farSearch = near.east(100);
+        BlockState portal = Blocks.NETHER_PORTAL.defaultBlockState().setValue(NetherPortalBlock.AXIS, Direction.Axis.X);
+        AtomicBoolean cleaned = new AtomicBoolean();
+        Runnable cleanUp = () -> {
+            if (cleaned.compareAndSet(false, true)) {
+                level.setBlock(near, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                level.setBlock(far, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        };
+        helper.runBeforeTestEnd(cleanUp);
+        // No neighbour updates, so the frameless portal blocks stay
+        level.setBlock(near, portal, Block.UPDATE_CLIENTS);
+        level.setBlock(far, portal, Block.UPDATE_CLIENTS);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(level.getPoiManager().existsAtPosition(PoiTypes.NETHER_PORTAL, near)
+                    && level.getPoiManager().existsAtPosition(PoiTypes.NETHER_PORTAL, far), "the portals are not registered yet");
+            NetherSettings before = YoltNether.swapForTesting(new NetherSettings(true));
+            try {
+                helper.assertValueEqual(findPortal(level, nearSearch), Optional.of(near), "1:1, a portal 8 blocks off");
+                helper.assertFalse(findPortal(level, farSearch).equals(Optional.of(far)), "1:1 found a portal 40 blocks off");
+
+                YoltNether.swapForTesting(new NetherSettings(false));
+                helper.assertValueEqual(findPortal(level, farSearch), Optional.of(far), "vanilla scale, a portal 40 blocks off");
+            } finally {
+                YoltNether.swapForTesting(before);
+            }
+            cleanUp.run();
+        });
+    }
+
+    // What a portal trip multiplies the position by, from the Overworld to the Nether. A real trip would build a portal in
+    // the Nether, which the shared world would keep, so this is the scale vanilla's portal asks for: a portal at x 8000
+    // leads to 8000 at 1:1, and to 1000 with the mod off. The client tests make a real trip.
+    @GameTest
+    public void portalTripLandsAtTheSameCoordinatesAtOneToOne(GameTestHelper helper) {
+        DimensionType overworld = helper.getLevel().getServer().overworld().dimensionType();
+        DimensionType nether = nether(helper).dimensionType();
+        NetherSettings before = YoltNether.swapForTesting(new NetherSettings(true));
+        try {
+            helper.assertValueEqual(8000 * DimensionType.getTeleportationScale(overworld, nether), 8000.0, "the Nether x at 1:1");
+            helper.assertValueEqual(8000 * DimensionType.getTeleportationScale(nether, overworld), 8000.0, "the way back at 1:1");
+            YoltNether.swapForTesting(new NetherSettings(false));
+            helper.assertValueEqual(8000 * DimensionType.getTeleportationScale(overworld, nether), 1000.0, "the Nether x at vanilla scale");
+        } finally {
+            YoltNether.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    // A modded dimension's own scale gives way too: a copy of the Nether's type with a scale of 4
+    @GameTest
+    public void moddedDimensionTypeScaleIsOne(GameTestHelper helper) throws ReflectiveOperationException {
+        DimensionType modded = withScale(nether(helper).dimensionType(), 4.0);
+        NetherSettings before = YoltNether.swapForTesting(new NetherSettings(true));
+        try {
+            helper.assertValueEqual(modded.coordinateScale(), 1.0, "the modded scale with the mod on");
+            YoltNether.swapForTesting(new NetherSettings(false));
+            helper.assertValueEqual(modded.coordinateScale(), 4.0, "the modded scale with the mod off");
+        } finally {
+            YoltNether.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    // /execute in scales the position it carries into the new dimension, the same scale a portal uses. Typed as an op
+    // would, ending in a forceload query, which names the chunk the position is in and changes nothing: 800 and 1600
+    // stay in chunk [50, 100] at 1:1, and become 100 and 200, chunk [6, 12], at vanilla scale. The position itself is
+    // read off the same call the command makes.
+    @GameTest
+    public void executeInTheNetherKeepsXAndZ(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerLevel nether = nether(helper);
+        String command = "execute positioned 800 70 1600 in minecraft:the_nether run forceload query ~ ~";
+        NetherSettings before = YoltNether.swapForTesting(new NetherSettings(true));
+        try {
+            List<String> said = new ArrayList<>();
+            server.getCommands().performPrefixedCommand(source(server, said), command);
+            helper.assertTrue(said.contains("Chunk at [50, 100] in minecraft:the_nether is not marked for force loading"),
+                    "at 1:1 it said " + said);
+            // The server's own source is in the Overworld
+            Vec3 moved = server.createCommandSourceStack().withPosition(new Vec3(800.5, 70, 1600.5)).withLevel(nether)
+                    .getPosition();
+            helper.assertValueEqual(moved, new Vec3(800.5, 70, 1600.5), "the position in the Nether at 1:1");
+
+            YoltNether.swapForTesting(new NetherSettings(false));
+            said.clear();
+            server.getCommands().performPrefixedCommand(source(server, said), command);
+            helper.assertTrue(said.contains("Chunk at [6, 12] in minecraft:the_nether is not marked for force loading"),
+                    "at vanilla scale it said " + said);
+        } finally {
+            YoltNether.swapForTesting(before);
+        }
+        helper.succeed();
+    }
+
+    // The same dimension type with another coordinate scale, as a mod's data pack would make one
+    private static DimensionType withScale(DimensionType type, double scale) throws ReflectiveOperationException {
+        RecordComponent[] parts = DimensionType.class.getRecordComponents();
+        Object[] values = new Object[parts.length];
+        Class<?>[] types = new Class<?>[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            types[i] = parts[i].getType();
+            values[i] = parts[i].getName().equals("coordinateScale") ? scale : parts[i].getAccessor().invoke(type);
+        }
+        return DimensionType.class.getDeclaredConstructor(types).newInstance(values);
+    }
+
+    private static Optional<BlockPos> findPortal(ServerLevel overworld, BlockPos exit) {
+        return overworld.getPortalForcer().findClosestPortalPosition(exit, false, overworld.getWorldBorder());
+    }
+
+    private static ServerLevel nether(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel().getServer().getLevel(Level.NETHER);
+        helper.assertTrue(level != null, "the test server has no Nether");
+        return level;
     }
 
     // The server's own op source, with what it says caught in a list

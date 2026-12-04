@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "bobbynooby.dev.nether.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "NetherPortalSearchMixin",
+    "NetherScaleMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}
