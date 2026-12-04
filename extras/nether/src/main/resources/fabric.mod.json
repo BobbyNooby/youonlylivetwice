@@ -1,0 +1,30 @@
+{
+    "schemaVersion": 1,
+    "id": "yolt-nether",
+    "version": "${version}",
+    "name": "YOLT Nether",
+    "description": "Server-side 1:1 Nether: every dimension's coordinate scale is 1, so a Nether portal leads to the same X and Z in the Nether and there is no fast travel. Turn it off in config/yolt-nether.json. Also part of You Only Live Twice.",
+    "authors": [
+        "BobbyNooby"
+    ],
+    "contact": {
+        "homepage": "https://github.com/BobbyNooby/youonlylivetwice/tree/release/extras/nether",
+        "sources": "https://github.com/BobbyNooby/youonlylivetwice"
+    },
+    "license": "MIT",
+    "environment": "*",
+    "entrypoints": {
+        "main": [
+            "bobbynooby.dev.nether.YoltNether"
+        ]
+    },
+    "depends": {
+        "fabricloader": ">=0.20.1",
+        "minecraft": "~26.3",
+        "java": ">=25",
+        "fabric-api": ">=0.165.2+26.3"
+    },
+    "breaks": {
+        "you-only-live-twice": "<${version}"
+    }
+}

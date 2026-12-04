@@ -15,6 +15,10 @@ pluginManagement {
 	project(":$name").projectDir = file("extras/$name")
 }
 
+// The 1:1 Nether, a tiny mod of its own that YOLT ships inside its jar
+include 'nether'
+project(':nether').projectDir = file('extras/nether')
+
 // The coordinate offset, a mod of its own that YOLT also ships inside its jar
 include 'coordinates'
 

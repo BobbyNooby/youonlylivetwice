@@ -1,0 +1,12 @@
+{
+    "schemaVersion": 1,
+    "id": "yolt-nether-gametest",
+    "version": "1.0.0",
+    "name": "YOLT Nether GameTests",
+    "environment": "*",
+    "entrypoints": {
+        "fabric-gametest": [
+            "bobbynooby.dev.nether.NetherGameTests"
+        ]
+    }
+}

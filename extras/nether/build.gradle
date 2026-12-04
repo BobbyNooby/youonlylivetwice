@@ -1,0 +1,10 @@
+// YOLT Nether: the 1:1 Nether as a mod of its own. gradle/mod.gradle has the build every mod besides YOLT shares.
+plugins {
+    id 'net.fabricmc.fabric-loom'
+}
+
+ext.modId = 'yolt-nether'
+ext.sharedPackage = 'bobbynooby.dev.nether.shared'
+// A real client joins a server with only this mod, and opens a single-player world with it
+ext.clientTests = true
+apply from: rootProject.file('gradle/mod.gradle')
