@@ -163,8 +163,8 @@ jobs:
             sleep 60
           done
           exit 1
-      # YOLT's client tests against YOLT's jar, then those of YOLT Anvils, YOLT Mending, YOLT Elytra, YOLT Hardcore and
-      # YOLT Coordinates, each against its own jar with no YOLT, one window after the other
+      # YOLT's client tests against YOLT's jar, then those of YOLT Anvils, YOLT Mending, YOLT Elytra, YOLT Hardcore, YOLT
+      # Coordinates and YOLT Nether, each against its own jar with no YOLT, one window after the other
       - name: run client game tests
         run: ./gradlew runProductionClientGameTest
       # With more than one path the artifact keeps each file's folder from the repository root, so YOLT's shots are
