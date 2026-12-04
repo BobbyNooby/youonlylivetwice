@@ -12,27 +12,30 @@ Contents:
 
 - The root project is You Only Live Twice itself: `src/main` the mod, `src/test` its JUnit tests, `src/gametest` its
   GameTests, server and client.
-- Five mods of their own, each a Gradle project with its own `src/main`, `src/test` and `src/gametest`. Their
+- Six mods of their own, each a Gradle project with its own `src/main`, `src/test` and `src/gametest`. Their
   GameTests run each one with no YOLT on the server.
   - `hardcore/` is [YOLT Hardcore](../hardcore/README.md), the hardcore layer (`bobbynooby.dev.hardcore`).
   - `coordinates/` is [YOLT Coordinates](../coordinates/README.md), the coordinate offset (`bobbynooby.dev.coords`).
   - The tiny mods live under `extras/`: `extras/anvil/` is [YOLT Anvils](../extras/anvil/README.md), the flat anvil
-    price, `extras/mending/` is [YOLT Mending](../extras/mending/README.md), the Mending nerf, and `extras/elytra/` is
-    [YOLT Elytra](../extras/elytra/README.md), the elytra nerf.
+    price, `extras/mending/` is [YOLT Mending](../extras/mending/README.md), the Mending nerf, `extras/elytra/` is
+    [YOLT Elytra](../extras/elytra/README.md), the elytra nerf, and `extras/nether/` is
+    [YOLT Nether](../extras/nether/README.md), the 1:1 Nether (`bobbynooby.dev.nether`).
 - What ships and hosts what:
-  - YOLT's jar ships YOLT Hardcore's and YOLT Coordinates' jars inside (`include` in the root `build.gradle`) and
-    hosts both, from `src/main/java/bobbynooby/dev/hosted/`: `HardcoreLayer.java` calls `YoltHardcore.hostedBy` and
-    `CoordinateOffset.java` calls `YoltCoordinates.hostedBy`.
-  - YOLT Hardcore's jar ships the three tiny mods' jars and `sqlite-jdbc` inside (`include` in
-    `hardcore/build.gradle`) and hosts the tiny mods, under YOLT and on its own alike. Its bridges are `Anvils.java`,
+  - YOLT's jar ships YOLT Hardcore's, YOLT Coordinates' and YOLT Nether's jars inside (`include` in the root
+    `build.gradle`) and hosts all three, from `src/main/java/bobbynooby/dev/hosted/`: `HardcoreLayer.java` calls
+    `YoltHardcore.hostedBy`, `CoordinateOffset.java` calls `YoltCoordinates.hostedBy` and `OneToOneNether.java` calls
+    `YoltNether.hostedBy`.
+  - YOLT Hardcore's jar ships the anvil, Mending and elytra tiny mods' jars and `sqlite-jdbc` inside (`include` in
+    `hardcore/build.gradle`) and hosts those three, under YOLT and on its own alike. Its bridges are `Anvils.java`,
     `Mending.java` and `Elytra.java` in `hardcore/src/main/java/bobbynooby/dev/hardcore/`, each of which calls its
-    mod's `hostedBy`. So YOLT's jar holds every mod, the tiny ones inside YOLT Hardcore's.
+    mod's `hostedBy`. So YOLT's jar holds every mod, the anvil, Mending and elytra ones inside YOLT Hardcore's.
   - A hosted mod always has its host's version. A host's `fabric.mod.json` asks for each mod it hosts at the host's
-    own version or newer (`depends`): YOLT's for YOLT Hardcore and YOLT Coordinates, YOLT Hardcore's for each tiny
-    mod. Each hosted mod refuses an older host (`breaks`): YOLT Hardcore and YOLT Coordinates an older
-    `you-only-live-twice`, and each tiny mod an older `you-only-live-twice` or `yolt-hardcore`.
-  - YOLT's hardcore, anvil, Mending, Elytra and coordinate offset GameTests check each mod hosted, as a YOLT server
-    runs it.
+    own version or newer (`depends`): YOLT's for YOLT Hardcore, YOLT Coordinates and YOLT Nether, YOLT Hardcore's
+    for the other three tiny mods. Each hosted mod refuses an older host (`breaks`): YOLT Hardcore, YOLT Coordinates
+    and YOLT Nether an older `you-only-live-twice`, and the other tiny mods an older `you-only-live-twice` or
+    `yolt-hardcore`.
+  - YOLT's hardcore, anvil, Mending, Elytra, coordinate offset and Nether GameTests check each mod hosted, as a YOLT
+    server runs it.
 - Every mod besides YOLT shares one build, `gradle/mod.gradle`. A mod's own `build.gradle` sets `ext.modId`, and
   `ext.sharedPackage` if it uses `shared/`, and applies that file. YOLT Hardcore sets no `ext.sharedPackage`: it uses
   nothing in `shared/`.
@@ -102,12 +105,12 @@ YOLT is the one host today, and another mod can host YOLT Hardcore the same way:
 
 Everything runs locally, with Java 25:
 
-- `./gradlew build --continue`: every jar, the JUnit tests and the server GameTests of YOLT and of each of the five
+- `./gradlew build --continue`: every jar, the JUnit tests and the server GameTests of YOLT and of each of the six
   mods of its own. Results are in `build/test-results/` for YOLT, `hardcore/build/test-results/`,
   `coordinates/build/test-results/` and, for each tiny mod, `extras/<name>/build/test-results/`; the jars in the
   `build/libs/` folder of each.
 - `./gradlew :anvil:test :anvil:runGameTest`: the tests of the anvil tiny mod alone, in under a minute. The same works
-  for `:mending` and `:elytra`.
+  for `:mending`, `:elytra` and `:nether`.
 - `./gradlew :hardcore:test :hardcore:runGameTest` and `./gradlew :coordinates:test :coordinates:runGameTest`: the
   tests of YOLT Hardcore or YOLT Coordinates alone, with no YOLT on the server.
 - `./gradlew test`: the JUnit tests alone, in seconds.
@@ -115,9 +118,10 @@ Everything runs locally, with Java 25:
   YOLT's server GameTests. Without the `:` every other mod's GameTests run too, unfiltered. Add
   `-Dfabric-api.gametest.verify=true` to repeat each of them and find flakes.
 - `scripts/client-tests.sh`: the client GameTests, in a real Minecraft window, about 10 minutes: YOLT's against YOLT's
-  jar, then those of YOLT Anvils, YOLT Mending, YOLT Elytra, YOLT Hardcore and YOLT Coordinates, each against its own
-  jar with no YOLT, one window after the other. `scripts/client-tests.sh --mod <project>` runs one mod's alone, in
-  under two minutes, by its Gradle project name: `anvil`, `mending`, `elytra`, `hardcore` or `coordinates`.
+  jar, then those of YOLT Anvils, YOLT Mending, YOLT Elytra, YOLT Hardcore, YOLT Coordinates and YOLT Nether, each
+  against its own jar with no YOLT, one window after the other. `scripts/client-tests.sh --mod <project>` runs one
+  mod's alone, in under two minutes, by its Gradle project name: `anvil`, `mending`, `elytra`, `hardcore`,
+  `coordinates` or `nether`.
   `scripts/client-tests.sh PresenceLeak,ServerList` runs only YOLT's tests whose class names start with those. On
   NixOS the script finds the game's native libraries in nixpkgs, and keeps the game on Mesa, the integrated GPU.
 - Screenshots land in `build/run/clientGameTest/screenshots/` for YOLT,
@@ -157,7 +161,7 @@ the pair tests) or of CI.
 GitHub Actions only runs for a push to `release`, where the tested jars become the draft release, and for runs started
 by hand, where the `client` option adds the client tests. A run's results are in the `test-results` artifact, kept for
 14 days, the client screenshots in `client-screenshots`, under each project's folder as in the repository, and the
-jars and the revive paper's resource pack zip in `Artifacts`. The draft release gets YOLT's jar, the five mods' own
+jars and the revive paper's resource pack zip in `Artifacts`. The draft release gets YOLT's jar, the six mods' own
 jars and the resource pack zip. A new tiny mod under `extras/` needs no change to the workflow while its mod id starts
 with `yolt-`: the `gather the release files` step and the release job pick up every `yolt-*` jar by pattern. A mod in a
 folder of its own, as `hardcore/` and `coordinates/` are, needs that folder added to the gather step and to the steps

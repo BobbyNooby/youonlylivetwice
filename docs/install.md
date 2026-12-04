@@ -35,12 +35,13 @@ bundled SQLite driver loading its native code, and it is harmless. If a later Ja
 
 | File | What it is |
 |---|---|
-| `you-only-live-twice-<version>.jar` | YOLT, with every feature. It holds YOLT Hardcore and YOLT Coordinates, and YOLT Hardcore holds YOLT Anvils, YOLT Mending and YOLT Elytra. |
+| `you-only-live-twice-<version>.jar` | YOLT, with every feature. It holds YOLT Hardcore, YOLT Coordinates and YOLT Nether, and YOLT Hardcore holds YOLT Anvils, YOLT Mending and YOLT Elytra. |
 | `yolt-hardcore-<version>.jar` | [YOLT Hardcore](../hardcore/README.md): the [hardcore layer](hardcore.md) without YOLT. It holds YOLT Anvils, YOLT Mending and YOLT Elytra. |
 | `yolt-coordinates-<version>.jar` | [YOLT Coordinates](../coordinates/README.md): the [coordinate offset](coordinate-offset.md) without YOLT. It only runs on a dedicated server. |
 | `yolt-anvils-<version>.jar` | [YOLT Anvils](../extras/anvil/README.md): the [flat anvil price](hardcore.md#flat-anvil-prices) alone. |
 | `yolt-mending-<version>.jar` | [YOLT Mending](../extras/mending/README.md): the [Mending nerf](hardcore.md#mending-nerf) alone. |
 | `yolt-elytra-<version>.jar` | [YOLT Elytra](../extras/elytra/README.md): the [elytra nerf](hardcore.md#elytra-nerf) alone. |
+| `yolt-nether-<version>.jar` | [YOLT Nether](../extras/nether/README.md): the [1:1 Nether](world-border.md) without YOLT. |
 | `you-only-live-twice-revive-pack-<version>.zip` | The optional resource pack with the [revive paper's texture](hardcore.md#revive-paper-texture). |
 
 Which to pick:
@@ -48,11 +49,11 @@ Which to pick:
 - A YOLT server: YOLT's jar. It needs none of the others.
 - The hardcore layer without YOLT: YOLT Hardcore's jar. YOLT Anvils, YOLT Mending and YOLT Elytra come with it.
 - The coordinate offset without YOLT: YOLT Coordinates' jar. It can go beside YOLT Hardcore's.
-- Only the flat anvil price, the Mending nerf or the elytra nerf: that mod's own jar.
+- Only the flat anvil price, the Mending nerf, the elytra nerf or the 1:1 Nether: that mod's own jar.
 
-Each mod's readme says how to set it up. Every older YOLT has the coordinate offset built in, and 1.1.0 to 1.2.1 the
-other parts too, so beside one a mod's own jar stops the server from starting, and the log says why. Beside 1.2.1,
-which ships YOLT Anvils itself, the server starts with that copy and leaves the YOLT Anvils jar out.
+Each mod's readme says how to set it up. Every older YOLT has the coordinate offset and the 1:1 Nether built in, and
+1.1.0 to 1.2.1 the other parts too, so beside one a mod's own jar stops the server from starting, and the log says why.
+Beside 1.2.1, which ships YOLT Anvils itself, the server starts with that copy and leaves the YOLT Anvils jar out.
 
 ## Recommended server settings
 

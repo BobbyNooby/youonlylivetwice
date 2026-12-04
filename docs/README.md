@@ -48,7 +48,8 @@ feature, its settings and its limits.
 - [Coordinate offset](coordinate-offset.md): fake X and Z numbers for each player (on by default), also a mod of its
   own: [YOLT Coordinates](../coordinates/README.md)
   - [Known limits](coordinate-offset.md#known-limits)
-- [World border and Nether](world-border.md): the shared border, the 1:1 Nether and random spawn.
+- [World border and Nether](world-border.md): the shared border, the 1:1 Nether and random spawn. The 1:1 Nether is
+  also a mod of its own: [YOLT Nether](../extras/nether/README.md)
   - [Random spawn](world-border.md#random-spawn)
 - [Skins](skins.md): skins on offline-mode servers, and picking your own.
   - [Known limits](skins.md#known-limits)

@@ -43,6 +43,7 @@ them all:
 - [YOLT Hardcore](hardcore/README.md): the hardcore layer, apart from the revive paper texture, with the three below
   inside it.
 - [YOLT Coordinates](coordinates/README.md): the fake coordinates.
+- [YOLT Nether](extras/nether/README.md): the 1:1 Nether, with no Nether fast travel.
 - [YOLT Anvils](extras/anvil/README.md), [YOLT Mending](extras/mending/README.md) and
   [YOLT Elytra](extras/elytra/README.md): the flat anvil prices, the Mending nerf and the elytra nerf, one each.
 
