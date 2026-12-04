@@ -13,6 +13,7 @@ import bobbynooby.dev.graves.GraveNotice;
 import bobbynooby.dev.graves.Graves;
 import bobbynooby.dev.hosted.CoordinateOffset;
 import bobbynooby.dev.hosted.HardcoreLayer;
+import bobbynooby.dev.hosted.OneToOneNether;
 import bobbynooby.dev.lockout.DeathLockout;
 import bobbynooby.dev.revive.Revive;
 import bobbynooby.dev.skins.Skins;
@@ -65,6 +66,9 @@ public final class YouOnlyLiveTwice implements ModInitializer {
         // view, so an admin's next frame can be real, the north compass's target, whose Z is the same for everyone, debug
         // privacy, which keeps the spawn protection line from naming a block, and stand-ins.
         CoordinateOffset.init();
+        // The 1:1 Nether: the YOLT Nether mod, whose own onInitialize hooks it in. It has no hooks of its own here, only
+        // YOLT's switch, so its place doesn't matter.
+        OneToOneNether.init();
         ChatDelivery.init();
         Whispers.init();
         // Skins: its hooks make the Mojang lookup when a server starts and note who joins, which no other hook reads

@@ -1,7 +1,7 @@
 // The build every mod besides You Only Live Twice shares. A mod's build.gradle sets ext.modId, ext.sharedPackage if it
 // uses shared/ and ext.clientTests if it has client GameTests, and applies this file. Each mod builds its own jar for
-// servers that want only it, and the same jar ships inside You Only Live Twice's (a tiny mod's inside YOLT Hardcore's,
-// which YOLT's holds). The versions all come from the root gradle.properties.
+// servers that want only it, and the same jar ships inside You Only Live Twice's (the anvil, Mending and elytra mods'
+// inside YOLT Hardcore's, which YOLT's holds). The versions all come from the root gradle.properties.
 
 // Not called modId: the modId line in configureTests below would then set this variable, not the test mod's id
 def id = project.ext.modId

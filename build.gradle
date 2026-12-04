@@ -18,10 +18,11 @@ repositories {
     // for more information about repositories.
 }
 
-// The tiny mods under extras/, Gradle project name to mod id. They ship inside YOLT Hardcore's jar, which this holds.
+// The tiny mods under extras/ that ship inside YOLT Hardcore's jar, which this holds, Gradle project name to mod id
 def tinyMods = [anvil: 'yolt-anvils', mending: 'yolt-mending', elytra: 'yolt-elytra']
-// The mods this jar ships inside it: YOLT Hardcore, in hardcore/, and YOLT Coordinates, in coordinates/
-def shippedMods = [hardcore: 'yolt-hardcore', coordinates: 'yolt-coordinates']
+// The mods this jar ships inside it: YOLT Hardcore, in hardcore/, YOLT Coordinates, in coordinates/, and YOLT Nether, in
+// extras/nether/
+def shippedMods = [hardcore: 'yolt-hardcore', coordinates: 'yolt-coordinates', nether: 'yolt-nether']
 // Every mod this jar holds, straight or inside another mod's jar
 def hostedMods = tinyMods + shippedMods
 

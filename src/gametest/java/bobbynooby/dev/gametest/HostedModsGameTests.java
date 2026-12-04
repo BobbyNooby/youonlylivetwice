@@ -10,6 +10,8 @@ import bobbynooby.dev.hardcore.HardcoreFile;
 import bobbynooby.dev.hardcore.YoltHardcore;
 import bobbynooby.dev.mending.MendingConfig;
 import bobbynooby.dev.mending.YoltMending;
+import bobbynooby.dev.nether.NetherConfig;
+import bobbynooby.dev.nether.YoltNether;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -35,6 +37,8 @@ public class HostedModsGameTests {
                 () -> YoltMending.reload().notes());
         hasNoFileAndNoCommand(helper, YoltElytra.MOD_ID, ElytraConfig.FILE, YoltElytra.hosted(),
                 () -> YoltElytra.reload().notes());
+        hasNoFileAndNoCommand(helper, YoltNether.MOD_ID, NetherConfig.FILE, YoltNether.hosted(),
+                () -> YoltNether.reload().notes());
         hasNoFileAndNoCommand(helper, YoltCoordinates.MOD_ID, CoordinateConfig.FILE, YoltCoordinates.hosted(),
                 () -> YoltCoordinates.reload().notes());
         hasNoFileAndNoCommand(helper, YoltHardcore.MOD_ID, HardcoreFile.NAME, YoltHardcore.hosted(),

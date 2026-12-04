@@ -5,13 +5,14 @@ import bobbynooby.dev.coords.CoordinateSettings;
 import bobbynooby.dev.elytra.ElytraSettings;
 import bobbynooby.dev.hardcore.HardcoreConfig;
 import bobbynooby.dev.mending.MendingSettings;
+import bobbynooby.dev.nether.NetherSettings;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The tiny mods and YOLT Coordinates each ship the same numbers in their own file as YOLT's config, so a server that
+// The tiny mods, YOLT Nether and YOLT Coordinates each ship the same numbers in their own file as YOLT's config, so a server that
 // moves from one to the other plays the same. The switches match too, apart from the elytra nerf's, which YOLT ships
 // off.
 class TinyModDefaultsTest {
@@ -46,5 +47,14 @@ class TinyModDefaultsTest {
         assertTrue(coordinates, "YOLT ships hide.coordinates off");
         assertEquals(CoordinateSettings.DEFAULTS.enabled(), coordinates,
                 "the mod's enabled and hide.coordinates ship different values");
+    }
+
+    // Both ship on, so a server that moves from YOLT to the mod on its own, or back, keeps its portals linked
+    @Test
+    void netherSwitchMatchesTheMod() {
+        boolean oneToOne = new YoltConfig().netherScaleOneToOne;
+        assertTrue(oneToOne, "YOLT ships netherScaleOneToOne off");
+        assertEquals(NetherSettings.DEFAULTS.enabled(), oneToOne,
+                "the mod's enabled and netherScaleOneToOne ship different values");
     }
 }

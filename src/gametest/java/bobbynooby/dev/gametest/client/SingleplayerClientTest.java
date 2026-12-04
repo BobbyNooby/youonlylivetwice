@@ -7,6 +7,7 @@ import bobbynooby.dev.elytra.YoltElytra;
 import bobbynooby.dev.gametest.OfflineGameTests;
 import bobbynooby.dev.hardcore.HardcoreConfig;
 import bobbynooby.dev.mending.YoltMending;
+import bobbynooby.dev.nether.YoltNether;
 import bobbynooby.dev.world.RandomSpawn;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -57,27 +58,32 @@ public class SingleplayerClientTest implements FabricClientGameTest {
             if (!placement.isEmpty()) {
                 throw new AssertionError("in single-player, " + placement);
             }
-            // The anvil and Mending rules ship on and the elytra one off, and the test set-up turns the first two off at
-            // every server start, so all three are switched on for the reading. The switches are static, so later client
-            // tests in this JVM would see them: they go back in the same task, before the server ticks again.
+            // The anvil and Mending rules and the 1:1 Nether ship on and the elytra one off, and the test set-up turns the
+            // first two off at every server start, so all four are switched on for the reading. The switches are static,
+            // so later client tests in this JVM would see them: they go back in the same task, before the server ticks
+            // again.
             List<String> wrong = world.getServer().computeOnServer(s -> {
                 HardcoreConfig.HardcoreSection hardcore = Settings.get().hardcore;
                 boolean anvilWas = hardcore.anvil.enabled;
                 boolean mendingWas = hardcore.mending.enabled;
                 boolean elytraWas = hardcore.elytra.enabled;
+                boolean netherWas = Settings.get().netherScaleOneToOne;
                 hardcore.anvil.enabled = true;
                 hardcore.mending.enabled = true;
                 hardcore.elytra.enabled = true;
+                Settings.get().netherScaleOneToOne = true;
                 try {
                     List<String> found = new ArrayList<>();
                     hostedAndOff(found, "the anvil rule", YoltAnvils.hosted(), YoltAnvils.settings().enabled());
                     hostedAndOff(found, "the Mending rule", YoltMending.hosted(), YoltMending.settings().enabled());
                     hostedAndOff(found, "the elytra rule", YoltElytra.hosted(), YoltElytra.settings().enabled());
+                    hostedAndOff(found, "the 1:1 Nether", YoltNether.hosted(), YoltNether.settings().enabled());
                     return found;
                 } finally {
                     hardcore.anvil.enabled = anvilWas;
                     hardcore.mending.enabled = mendingWas;
                     hardcore.elytra.enabled = elytraWas;
+                    Settings.get().netherScaleOneToOne = netherWas;
                 }
             });
             if (!wrong.isEmpty()) {
