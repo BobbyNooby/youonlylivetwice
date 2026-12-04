@@ -6,7 +6,8 @@
     "environment": "*",
     "entrypoints": {
         "main": [
-            "bobbynooby.dev.hardcore.StartRecord"
+            "bobbynooby.dev.hardcore.StartRecord",
+            "bobbynooby.dev.hardcore.TestServerSetup"
         ],
         "fabric-gametest": [
             "bobbynooby.dev.hardcore.HardcoreAloneGameTests",

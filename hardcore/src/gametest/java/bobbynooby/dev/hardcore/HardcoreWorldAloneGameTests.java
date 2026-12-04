@@ -24,6 +24,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayList;
@@ -55,6 +56,15 @@ public class HardcoreWorldAloneGameTests {
     private static final BlockPos AREA_FROM = new BlockPos(-2, -2, -2);
     private static final BlockPos AREA_TO = new BlockPos(9, 8, 9);
     private static final long DAY = 24000L;
+
+    // A monster near a bed makes vanilla refuse to sleep there, and the batches' own switch can't clear the ones that
+    // spawned before it ran: the tests land somewhere new each run, and a desert's monsters live through noon
+    @GameTest
+    public void noMonstersSpawnOnTheirOwn(GameTestHelper helper) {
+        helper.assertFalse(helper.getLevel().getGameRules().get(GameRules.SPAWN_MONSTERS),
+                "monsters spawn on their own in the test world");
+        helper.succeed();
+    }
 
     // A hit of 4 from a tougher zombie lands as 5; one from a zombie made with tougher mobs off stays 4. Normal is the
     // difficulty that leaves a player's damage as dealt.
